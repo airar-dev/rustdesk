@@ -101,6 +101,18 @@ const RESTART_REMOTE_DEVICE_GRACE: Duration = Duration::from_secs(5 * 60);
 pub const VIDEO_QUEUE_SIZE: usize = 120;
 const MAX_DECODE_FAIL_COUNTER: usize = 3;
 
+fn is_direct_address(peer: &str) -> bool {
+    hbb_common::is_ip_str(peer) || hbb_common::is_domain_port_str(peer)
+}
+
+fn is_managed_direct_address(managed: bool, peer: &str) -> bool {
+    managed && is_direct_address(peer)
+}
+
+fn managed_peer_id(id: &str) -> &str {
+    id.split('@').next().unwrap_or_default()
+}
+
 pub const LOGIN_MSG_PASSWORD_EMPTY: &str = "Empty Password";
 pub const LOGIN_MSG_PASSWORD_WRONG: &str = "Wrong Password";
 pub const LOGIN_MSG_2FA_WRONG: &str = "Wrong 2FA Code";
@@ -244,6 +256,9 @@ impl Client {
             bail!("Incoming only mode");
         }
         // to-do: remember the port for each peer, so that we can retry easier
+        if is_managed_direct_address(config::is_airar_managed(), peer) {
+            bail!("Managed AIRAR mode does not allow direct IP or domain connections");
+        }
         if hbb_common::is_ip_str(peer) {
             return Ok((
                 (
@@ -754,11 +769,19 @@ impl Client {
         key: &str,
         conn: &mut Stream,
     ) -> ResultType<Option<Vec<u8>>> {
+        let managed = config::is_airar_managed();
         let rs_pk = get_rs_pk(if key.is_empty() {
-            config::RS_PUB_KEY
+            if managed {
+                ""
+            } else {
+                config::RS_PUB_KEY
+            }
         } else {
             key
         });
+        if managed && rs_pk.is_none() {
+            bail!("Managed AIRAR public key is invalid");
+        }
         let mut sign_pk = None;
         let mut option_pk = None;
         if !signed_id_pk.is_empty() {
@@ -772,7 +795,12 @@ impl Client {
             }
             if sign_pk.is_none() {
                 log::error!("Handshake failed: invalid public key from rendezvous server");
+                if managed {
+                    bail!("Managed AIRAR rendezvous public key verification failed");
+                }
             }
+        } else if managed {
+            bail!("Managed AIRAR rendezvous server did not provide a signed public key");
         }
         let sign_pk = match sign_pk {
             Some(v) => v,
@@ -801,21 +829,35 @@ impl Client {
                                 conn.set_key(key);
                             } else {
                                 log::error!("Handshake failed: sign failure");
+                                if managed {
+                                    bail!(
+                                        "Managed AIRAR rendezvous public key verification failed"
+                                    );
+                                }
                                 conn.send(&Message::new()).await?;
                             }
                         } else {
                             // fall back to non-secure connection in case pk mismatch
                             log::info!("pk mismatch, fall back to non-secure");
+                            if managed {
+                                bail!("Managed AIRAR rendezvous public key verification failed");
+                            }
                             let mut msg_out = Message::new();
                             msg_out.set_public_key(PublicKey::new());
                             conn.send(&msg_out).await?;
                         }
                     } else {
                         log::error!("Handshake failed: invalid message type");
+                        if managed {
+                            bail!("Managed AIRAR rendezvous public key verification failed");
+                        }
                         conn.send(&Message::new()).await?;
                     }
                 } else {
                     log::error!("Handshake failed: invalid message format");
+                    if managed {
+                        bail!("Managed AIRAR rendezvous public key verification failed");
+                    }
                     conn.send(&Message::new()).await?;
                 }
             }
@@ -1809,7 +1851,14 @@ impl LoginConfigHandler {
         conn_token: Option<String>,
     ) {
         let mut id = id;
-        if id.contains("@") {
+        if config::is_airar_managed() && id.contains("@") {
+            let raw_id = managed_peer_id(&id);
+            let real_id = crate::ui_interface::handle_relay_id(raw_id).to_string();
+            if real_id != raw_id {
+                force_relay = true;
+            }
+            id = real_id;
+        } else if id.contains("@") {
             let mut v = id.split("@");
             let raw_id: &str = v.next().unwrap_or_default();
             let mut server_key = v.next().unwrap_or_default().split('?');
@@ -4045,7 +4094,7 @@ pub fn check_if_retry(msgtype: &str, title: &str, text: &str, retry_for_relay: b
 
 #[cfg(test)]
 mod retry_tests {
-    use super::check_if_retry;
+    use super::{check_if_retry, is_managed_direct_address, managed_peer_id};
 
     #[test]
     fn incoming_only_error_is_not_retryable() {
@@ -4055,6 +4104,23 @@ mod retry_tests {
             "Incoming only mode",
             false,
         ));
+    }
+
+    #[test]
+    fn managed_mode_rejects_direct_addresses_without_affecting_normal_ids() {
+        assert!(is_managed_direct_address(true, "192.0.2.10"));
+        assert!(is_managed_direct_address(true, "remote.example:21116"));
+        assert!(!is_managed_direct_address(true, "123456789"));
+        assert!(!is_managed_direct_address(false, "192.0.2.10"));
+        assert!(!is_managed_direct_address(false, "remote.example:21116"));
+    }
+
+    #[test]
+    fn managed_mode_discards_external_server_override() {
+        assert_eq!(
+            managed_peer_id("123456789@evil.example?key=WRONG_KEY"),
+            "123456789"
+        );
     }
 }
 

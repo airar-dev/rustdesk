@@ -400,6 +400,10 @@ impl RendezvousMediator {
                 });
             }
             Some(rendezvous_message::Union::ConfigureUpdate(cu)) => {
+                if config::is_airar_managed() {
+                    log::warn!("Ignoring ConfigureUpdate in managed AIRAR mode");
+                    return Ok(());
+                }
                 let v0 = Config::get_rendezvous_servers();
                 Config::set_option(
                     "rendezvous-servers".to_owned(),

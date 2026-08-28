@@ -661,11 +661,13 @@ async fn test_nat_type_() -> ResultType<bool> {
                     port2 = tnr.port;
                 }
                 if let Some(cu) = tnr.cu.as_ref() {
-                    Config::set_option(
-                        "rendezvous-servers".to_owned(),
-                        cu.rendezvous_servers.join(","),
-                    );
-                    Config::set_serial(cu.serial);
+                    if !config::is_airar_managed() {
+                        Config::set_option(
+                            "rendezvous-servers".to_owned(),
+                            cu.rendezvous_servers.join(","),
+                        );
+                        Config::set_serial(cu.serial);
+                    }
                 }
             }
         } else {
@@ -686,6 +688,9 @@ async fn test_nat_type_() -> ResultType<bool> {
 }
 
 pub async fn get_rendezvous_server(ms_timeout: u64) -> (String, Vec<String>, bool) {
+    if config::is_airar_managed() {
+        return (Config::get_rendezvous_server(), Vec::new(), true);
+    }
     #[cfg(any(target_os = "android", target_os = "ios"))]
     let (mut a, mut b) = get_rendezvous_server_(ms_timeout);
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -1030,6 +1035,11 @@ pub fn is_setup(name: &str) -> bool {
 }
 
 pub fn get_custom_rendezvous_server(custom: String) -> String {
+    if config::is_airar_managed() {
+        return config::airar_managed_policy()
+            .map(|policy| policy.id_server().to_owned())
+            .unwrap_or_default();
+    }
     #[cfg(windows)]
     if let Ok(lic) = crate::platform::windows::get_license_from_exe_name() {
         if !lic.host.is_empty() {
@@ -1047,6 +1057,11 @@ pub fn get_custom_rendezvous_server(custom: String) -> String {
 
 #[inline]
 pub fn get_api_server(api: String, custom: String) -> String {
+    if config::is_airar_managed() {
+        return config::airar_managed_policy()
+            .map(|policy| policy.api_server().to_owned())
+            .unwrap_or_default();
+    }
     if Config::no_register_device() {
         return "".to_owned();
     }
@@ -1863,6 +1878,11 @@ pub fn decode64<T: AsRef<[u8]>>(input: T) -> Result<Vec<u8>, base64::DecodeError
 }
 
 pub async fn get_key(sync: bool) -> String {
+    if config::is_airar_managed() {
+        return config::airar_managed_policy()
+            .map(|policy| policy.public_key().to_owned())
+            .unwrap_or_default();
+    }
     #[cfg(windows)]
     if let Ok(lic) = crate::platform::windows::get_license_from_exe_name() {
         if !lic.key.is_empty() {
@@ -2008,6 +2028,26 @@ async fn secure_tcp_impl(conn: &mut Stream, key: &str, log_on_success: bool) -> 
     let Some(rs_pk) = rs_pk else {
         bail!("Handshake failed: invalid public key from rendezvous server");
     };
+    if config::is_airar_managed() {
+        let bytes = match timeout(READ_TIMEOUT, conn.next()).await? {
+            Some(Ok(bytes)) => bytes,
+            Some(Err(err)) => bail!("Managed AIRAR key exchange read failed: {err}"),
+            None => bail!("Managed AIRAR key exchange connection closed"),
+        };
+        let their_pk_b = managed_key_exchange_public_key(Some(&bytes), &rs_pk)?;
+        let (asymmetric_value, symmetric_value, key) = create_symmetric_key_msg(their_pk_b);
+        let mut msg_out = RendezvousMessage::new();
+        msg_out.set_key_exchange(KeyExchange {
+            keys: vec![asymmetric_value, symmetric_value],
+            ..Default::default()
+        });
+        timeout(CONNECT_TIMEOUT, conn.send(&msg_out)).await??;
+        conn.set_key(key);
+        if log_on_success {
+            log::info!("Connection secured");
+        }
+        return Ok(());
+    }
     match timeout(READ_TIMEOUT, conn.next()).await? {
         Some(Ok(bytes)) => {
             if let Ok(msg_in) = RendezvousMessage::parse_from_bytes(&bytes) {
@@ -2040,6 +2080,24 @@ async fn secure_tcp_impl(conn: &mut Stream, key: &str, log_on_success: bool) -> 
         _ => {}
     }
     Ok(())
+}
+
+fn managed_key_exchange_public_key(
+    bytes: Option<&[u8]>,
+    rs_pk: &sign::PublicKey,
+) -> ResultType<[u8; 32]> {
+    let bytes = bytes.context("Managed AIRAR key exchange connection closed")?;
+    let msg_in = RendezvousMessage::parse_from_bytes(bytes)
+        .map_err(|err| anyhow!("Managed AIRAR key exchange message is malformed: {err}"))?;
+    let Some(rendezvous_message::Union::KeyExchange(ex)) = msg_in.union else {
+        bail!("Managed AIRAR expected a key exchange message");
+    };
+    if ex.keys.len() != 1 {
+        bail!("Managed AIRAR key exchange has an invalid signature count");
+    }
+    let their_pk_b = sign::verify(&ex.keys[0], rs_pk)
+        .map_err(|_| anyhow!("Managed AIRAR key exchange signature verification failed"))?;
+    get_pk(&their_pk_b).context("Managed AIRAR key exchange public key has an invalid length")
 }
 
 pub async fn secure_tcp(conn: &mut Stream, key: &str) -> ResultType<()> {
@@ -2749,6 +2807,44 @@ mod tests {
         for (id, expected) in cases {
             assert_eq!(is_valid_untrusted_peer_id(id), expected, "{id:?}");
         }
+    }
+
+    #[test]
+    fn managed_key_exchange_requires_a_valid_signed_frame() {
+        hbb_common::sodiumoxide::init().unwrap();
+        let (server_pk, server_sk) = sign::gen_keypair();
+        let peer_key = [7u8; 32];
+        let mut valid = RendezvousMessage::new();
+        valid.set_key_exchange(KeyExchange {
+            keys: vec![sign::sign(&peer_key, &server_sk).into()],
+            ..Default::default()
+        });
+        let valid = valid.write_to_bytes().unwrap();
+        assert_eq!(
+            managed_key_exchange_public_key(Some(&valid), &server_pk).unwrap(),
+            peer_key
+        );
+
+        assert!(managed_key_exchange_public_key(Some(b"malformed"), &server_pk).is_err());
+        assert!(managed_key_exchange_public_key(None, &server_pk).is_err());
+
+        let mut wrong_type = RendezvousMessage::new();
+        wrong_type.set_test_nat_request(Default::default());
+        let wrong_type = wrong_type.write_to_bytes().unwrap();
+        assert!(managed_key_exchange_public_key(Some(&wrong_type), &server_pk).is_err());
+
+        let mut missing_signature = RendezvousMessage::new();
+        missing_signature.set_key_exchange(KeyExchange::default());
+        let missing_signature = missing_signature.write_to_bytes().unwrap();
+        assert!(managed_key_exchange_public_key(Some(&missing_signature), &server_pk).is_err());
+
+        let mut invalid_signature = RendezvousMessage::new();
+        invalid_signature.set_key_exchange(KeyExchange {
+            keys: vec![vec![0u8; 32].into()],
+            ..Default::default()
+        });
+        let invalid_signature = invalid_signature.write_to_bytes().unwrap();
+        assert!(managed_key_exchange_public_key(Some(&invalid_signature), &server_pk).is_err());
     }
 
     // ThrottledInterval tick at the same time as tokio interval, if no sleeps

@@ -1816,6 +1816,12 @@ pub fn get_id() -> String {
 }
 
 pub async fn get_rendezvous_server(ms_timeout: u64) -> (String, Vec<String>) {
+    if config::is_airar_managed() {
+        return (
+            Config::get_rendezvous_server(),
+            Config::get_rendezvous_servers(),
+        );
+    }
     if let Ok(Some(v)) = get_config_async("rendezvous_server", ms_timeout).await {
         let mut urls = v.split(",");
         let a = urls.next().unwrap_or_default().to_owned();
@@ -1830,6 +1836,9 @@ pub async fn get_rendezvous_server(ms_timeout: u64) -> (String, Vec<String>) {
 }
 
 async fn get_options_(ms_timeout: u64) -> ResultType<HashMap<String, String>> {
+    if config::is_airar_managed() {
+        return Ok(Config::get_options());
+    }
     let mut c = connect(ms_timeout, "").await?;
     c.send(&Data::Options(None)).await?;
     if let Some(Data::Options(Some(value))) = c.next_timeout(ms_timeout).await? {
@@ -1869,6 +1878,10 @@ pub fn set_option(key: &str, value: &str) {
 
 #[tokio::main(flavor = "current_thread")]
 pub async fn set_options(value: HashMap<String, String>) -> ResultType<()> {
+    if config::is_airar_managed() {
+        Config::set_options(value);
+        return Ok(());
+    }
     let _nat = CheckTestNatType::new();
     if let Ok(mut c) = connect(1000, "").await {
         c.send(&Data::Options(Some(value.clone()))).await?;
@@ -1898,6 +1911,9 @@ pub async fn get_nat_type(ms_timeout: u64) -> i32 {
 }
 
 pub async fn get_rendezvous_servers(ms_timeout: u64) -> Vec<String> {
+    if config::is_airar_managed() {
+        return Config::get_rendezvous_servers();
+    }
     if let Ok(Some(v)) = get_config_async("rendezvous_servers", ms_timeout).await {
         return v.split(',').map(|x| x.to_owned()).collect();
     }
@@ -1906,6 +1922,9 @@ pub async fn get_rendezvous_servers(ms_timeout: u64) -> Vec<String> {
 
 #[inline]
 async fn get_socks_(ms_timeout: u64) -> ResultType<Option<config::Socks5Server>> {
+    if config::is_airar_managed() {
+        return Ok(None);
+    }
     let mut c = connect(ms_timeout, "").await?;
     c.send(&Data::Socks(None)).await?;
     if let Some(Data::Socks(value)) = c.next_timeout(ms_timeout).await? {
@@ -1927,6 +1946,9 @@ pub async fn get_socks() -> Option<config::Socks5Server> {
 
 #[tokio::main(flavor = "current_thread")]
 pub async fn set_socks(value: config::Socks5Server) -> ResultType<()> {
+    if config::is_airar_managed() {
+        return Ok(());
+    }
     let _nat = CheckTestNatType::new();
     Config::set_socks(if value.proxy.is_empty() {
         None
@@ -1941,6 +1963,9 @@ pub async fn set_socks(value: config::Socks5Server) -> ResultType<()> {
 }
 
 async fn get_socks_ws_(ms_timeout: u64) -> ResultType<(Option<config::Socks5Server>, String)> {
+    if config::is_airar_managed() {
+        return Ok((None, Config::get_option(OPTION_ALLOW_WEBSOCKET)));
+    }
     let mut c = connect(ms_timeout, "").await?;
     c.send(&Data::SocksWs(None)).await?;
     if let Some(Data::SocksWs(Some(value))) = c.next_timeout(ms_timeout).await? {

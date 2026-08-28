@@ -236,10 +236,11 @@ hound = "3.5"
 docopt = "1.1"
 
 [package.metadata.bundle]
-name = "RustDesk"
-identifier = "com.carriez.rustdesk"
+# The app icon remains the upstream placeholder until AIRAR branding assets are supplied.
+name = "AIRAR Remote Admin"
+identifier = "com.airar.remote.admin"
 icon = ["res/32x32.png", "res/128x128.png", "res/128x128@2x.png"]
-osx_minimum_system_version = "10.14"
+osx_minimum_system_version = "12.3"
 
 #https://github.com/johnthagen/min-sized-rust
 [profile.release]

@@ -3,7 +3,7 @@
 Use the Xcode workspace, not `Runner.xcodeproj`:
 
 ```bash
-AIRAR_XCODE_NO_OPEN=1 ./scripts/setup_xcode_macos_dev.sh 3F89Q9UTBB
+AIRAR_XCODE_NO_OPEN=1 ./scripts/setup_xcode_macos_dev.sh YOURTEAMID
 open flutter/macos/Runner.xcworkspace
 ```
 

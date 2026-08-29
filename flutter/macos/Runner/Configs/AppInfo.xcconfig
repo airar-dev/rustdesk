@@ -14,3 +14,8 @@ PRODUCT_BUNDLE_IDENTIFIER = com.airar.remote.admin
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = Copyright © 2026 AIRAR. All rights reserved.
+
+// AIRAR Phase 1 is built for Apple Silicon. Personal signing stays in the optional ignored file.
+ARCHS = arm64
+ONLY_ACTIVE_ARCH = YES
+#include? "LocalSigning.xcconfig"

@@ -1,0 +1,6 @@
+// Copy to LocalSigning.xcconfig or run scripts/setup_xcode_macos_dev.sh TEAM_ID.
+// LocalSigning.xcconfig is ignored by Git. Never store a certificate or private key here.
+DEVELOPMENT_TEAM = YOURTEAMID
+CODE_SIGN_STYLE = Automatic
+CODE_SIGN_IDENTITY = Apple Development
+CODE_SIGN_IDENTITY[sdk=macosx*] = Apple Development

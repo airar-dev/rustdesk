@@ -1,2 +1,5 @@
 #include "../../Flutter/Flutter-Release.xcconfig"
 #include "Warnings.xcconfig"
+ENABLE_USER_SCRIPT_SANDBOXING = NO
+AIRAR_RUST_PROFILE = release
+#include? "LocalSigning.xcconfig"

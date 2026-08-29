@@ -4,6 +4,7 @@
 /.omc/
 /id_ed25519
 /id_ed25519.pub
+/flutter/macos/Runner/Configs/LocalSigning.xcconfig
 .vscode
 .idea
 .DS_Store

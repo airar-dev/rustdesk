@@ -6,6 +6,7 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 build_deps="${repo_root}/.build-deps"
 key_file="${AIRAR_PUBLIC_KEY_FILE:-${1:-${repo_root}/id_ed25519.pub}}"
+requested_identity="${AIRAR_CODESIGN_IDENTITY:-${2:-}}"
 app_name="AIRAR Remote Admin"
 artifact="${repo_root}/flutter/build/macos/Build/Products/Release/${app_name}.app"
 
@@ -14,10 +15,55 @@ fail() {
     exit 1
 }
 
+warn() {
+    printf 'AIRAR macOS Admin build warning: %s\n' "$*" >&2
+}
+
+is_safe_identity() {
+    local identity="$1"
+    [[ -n "$identity" && "$identity" != -* && "$identity" != *$'\n'* && "$identity" != *$'\r'* ]]
+}
+
+select_codesign_identity() {
+    local line identity
+    local candidates=()
+    while IFS= read -r line; do
+        if [[ "$line" =~ ^[[:space:]]*[0-9]+\)\ ([0-9A-F]{40})\ \"(Apple\ Development:\ .*)\"$ ]]; then
+            candidates+=("${BASH_REMATCH[1]}|${BASH_REMATCH[2]}")
+        fi
+    done < <(security find-identity -v -p codesigning 2>/dev/null || true)
+
+    if [[ -n "$requested_identity" ]]; then
+        is_safe_identity "$requested_identity" || fail "AIRAR_CODESIGN_IDENTITY must be a single non-option signing identity"
+        for identity in "${candidates[@]}"; do
+            if [[ "$requested_identity" == "${identity%%|*}" || "$requested_identity" == "${identity#*|}" ]]; then
+                export AIRAR_CODESIGN_IDENTITY="$requested_identity"
+                printf 'Using requested macOS signing identity: %s\n' "$requested_identity"
+                return
+            fi
+        done
+        fail "AIRAR_CODESIGN_IDENTITY is not a valid installed Apple Development identity"
+    fi
+
+    if (( ${#candidates[@]} == 1 )); then
+        export AIRAR_CODESIGN_IDENTITY="${candidates[0]%%|*}"
+        printf 'Using detected macOS signing identity: %s\n' "${candidates[0]#*|}"
+        return
+    fi
+
+    if (( ${#candidates[@]} == 0 )); then
+        warn "no valid Apple Development identity was found; falling back to ad-hoc signing"
+    else
+        warn "multiple Apple Development identities were found; set AIRAR_CODESIGN_IDENTITY explicitly; falling back to ad-hoc signing"
+    fi
+    unset AIRAR_CODESIGN_IDENTITY
+}
+
 [[ "$(uname -s)" == "Darwin" ]] || fail "this Phase 1 build supports macOS only"
 [[ "$(uname -m)" == "arm64" ]] || fail "this script builds the Apple Silicon (arm64) app only"
 [[ -f "$key_file" && -r "$key_file" ]] || fail "public key file is missing or unreadable: $key_file"
 [[ -z "${AIRAR_PRIVATE_KEY+x}" ]] || fail "AIRAR_PRIVATE_KEY must never be supplied to a client build"
+select_codesign_identity
 
 public_key="$(tr -d '\r\n' < "$key_file")"
 [[ "$public_key" =~ ^[A-Za-z0-9+/]{43}=$ ]] || fail "public key must be a single Base64-encoded Ed25519 public key"

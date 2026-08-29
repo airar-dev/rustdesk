@@ -56,6 +56,21 @@ def system2(cmd):
         sys.exit(-1)
 
 
+def macos_codesign_identity():
+    """Return the optional AIRAR signing identity without accepting CLI syntax."""
+    identity = os.environ.get('AIRAR_CODESIGN_IDENTITY', '')
+    if not identity:
+        return '-'
+    if (
+        identity != identity.strip()
+        or len(identity) > 512
+        or identity.startswith('-')
+        or any(ord(char) < 32 or ord(char) == 127 for char in identity)
+    ):
+        raise RuntimeError('AIRAR_CODESIGN_IDENTITY must be a single non-option signing identity')
+    return identity
+
+
 def get_version():
     with open("Cargo.toml", encoding="utf-8") as fh:
         for line in fh:
@@ -912,8 +927,10 @@ def build_flutter_dmg(version, features):
         raise RuntimeError(f'Invalid macOS app filename: {app_filename!r}')
     app_contents = pathlib.Path('build/macos/Build/Products/Release') / app_filename / 'Contents/MacOS'
     system2(f'cp -rf ../target/release/service {shlex.quote(str(app_contents))}/')
+    signing_identity = macos_codesign_identity()
     system2(
-        f'codesign --force --deep --sign - {shlex.quote(str(app_contents.parent.parent))}')
+        'codesign --force --deep --preserve-metadata=entitlements,requirements,flags,runtime '
+        f'--sign {shlex.quote(signing_identity)} {shlex.quote(str(app_contents.parent.parent))}')
     '''
     system2(
         "create-dmg --volname \"RustDesk Installer\" --window-pos 200 120 --window-size 800 400 --icon-size 100 --app-drop-link 600 185 --icon RustDesk.app 200 190 --hide-extension RustDesk.app rustdesk.dmg ./build/macos/Build/Products/Release/RustDesk.app")

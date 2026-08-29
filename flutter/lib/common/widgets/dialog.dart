@@ -5,6 +5,7 @@ import 'package:bot_toast/bot_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
+import 'package:flutter_hbb/common/password_input.dart';
 import 'package:flutter_hbb/common/widgets/setting_widgets.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
@@ -996,9 +997,9 @@ _connectDialog(
           return;
         }
       }
-      final osUsername = osUsernameController?.text.trim() ?? '';
-      final osPassword = osPasswordController?.text.trim() ?? '';
-      final password = passwordController?.text.trim() ?? '';
+      final osUsername = remoteOsUsername(osUsernameController?.text ?? '');
+      final osPassword = remoteOsPassword(osPasswordController?.text ?? '');
+      final password = remoteAccessPassword(passwordController?.text ?? '');
       if (passwordController != null && password.isEmpty) return;
       gFFI.login(
         osUsername,
@@ -1453,7 +1454,7 @@ showSetOSPassword(
     }
 
     submit() {
-      var text = controller.text.trim();
+      var text = remoteOsPassword(controller.text);
       bind.sessionPeerOption(
           sessionId: sessionId, name: 'os-password', value: text);
       bind.sessionPeerOption(

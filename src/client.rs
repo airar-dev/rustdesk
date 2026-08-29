@@ -2680,6 +2680,12 @@ impl LoginConfigHandler {
                 config.keyboard_mode = KeyboardMode::Legacy.to_string();
             }
         }
+        #[cfg(all(feature = "flutter", target_os = "macos"))]
+        crate::keyboard::migrate_airar_macos_windows_keyboard_mode(
+            &mut config,
+            &pi.platform,
+            get_version_number(&pi.version),
+        );
         // no matter if change, for update file time
         self.save_config(config);
         self.supported_encoding = pi.encoding.clone().unwrap_or_default();

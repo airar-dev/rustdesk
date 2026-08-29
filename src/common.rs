@@ -1018,11 +1018,17 @@ pub fn is_rustdesk() -> bool {
 
 #[inline]
 pub fn get_uri_prefix() -> String {
+    if config::is_airar_managed() {
+        return "airar-remote-admin://".to_owned();
+    }
     format!("{}://", get_app_name().to_lowercase())
 }
 
 #[cfg(target_os = "macos")]
 pub fn get_full_name() -> String {
+    if config::is_airar_managed() {
+        return "com.airar.remote.admin".to_owned();
+    }
     format!(
         "{}.{}",
         hbb_common::config::ORG.read().unwrap(),
@@ -2390,6 +2396,9 @@ pub fn get_hwid() -> Bytes {
 
 #[inline]
 pub fn get_builtin_option(key: &str) -> String {
+    if let Some(value) = config::airar_managed_builtin_option(key) {
+        return value.to_owned();
+    }
     config::BUILTIN_SETTINGS
         .read()
         .unwrap()

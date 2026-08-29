@@ -6,6 +6,7 @@ import 'package:auto_size_text/auto_size_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/common/password_input.dart';
 import 'package:flutter_hbb/common/widgets/animated_rotation_widget.dart';
 import 'package:flutter_hbb/common/widgets/custom_password.dart';
 import 'package:flutter_hbb/consts.dart';
@@ -481,19 +482,28 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             () async {
           bind.mainIsCanScreenRecording(prompt: true);
           watchIsCanScreenRecording = true;
-        }, help: 'Help', link: translate("doc_mac_permission"));
+        },
+            help: bind.isCustomClient() ? null : 'Help',
+            link:
+                bind.isCustomClient() ? null : translate("doc_mac_permission"));
       } else if (!isOutgoingOnly && !bind.mainIsProcessTrusted(prompt: false)) {
         return buildInstallCard("Permissions", "config_acc", "Configure",
             () async {
           bind.mainIsProcessTrusted(prompt: true);
           watchIsProcessTrust = true;
-        }, help: 'Help', link: translate("doc_mac_permission"));
+        },
+            help: bind.isCustomClient() ? null : 'Help',
+            link:
+                bind.isCustomClient() ? null : translate("doc_mac_permission"));
       } else if (!bind.mainIsCanInputMonitoring(prompt: false)) {
         return buildInstallCard("Permissions", "config_input", "Configure",
             () async {
           bind.mainIsCanInputMonitoring(prompt: true);
           watchIsInputMonitoring = true;
-        }, help: 'Help', link: translate("doc_mac_permission"));
+        },
+            help: bind.isCustomClient() ? null : 'Help',
+            link:
+                bind.isCustomClient() ? null : translate("doc_mac_permission"));
       } else if (!isOutgoingOnly &&
           !svcStopped.value &&
           bind.mainIsInstalled() &&
@@ -911,7 +921,7 @@ void setPasswordDialog({VoidCallback? notEmptyCallback}) async {
 
   gFFI.dialogManager.show((setState, close, context) {
     updateCanSubmit() {
-      canSubmit = p0.text.trim().isNotEmpty || p1.text.trim().isNotEmpty;
+      canSubmit = p0.text.isNotEmpty || p1.text.isNotEmpty;
     }
 
     submit() async {
@@ -922,7 +932,7 @@ void setPasswordDialog({VoidCallback? notEmptyCallback}) async {
         errMsg0 = "";
         errMsg1 = "";
       });
-      final pass = p0.text.trim();
+      final pass = remoteAccessPassword(p0.text);
       if (pass.isNotEmpty) {
         final Iterable violations = rules.where((r) => !r.validate(pass));
         if (violations.isNotEmpty) {
@@ -933,7 +943,7 @@ void setPasswordDialog({VoidCallback? notEmptyCallback}) async {
           return;
         }
       }
-      if (p1.text.trim() != pass) {
+      if (remoteAccessPassword(p1.text) != pass) {
         setState(() {
           errMsg1 =
               '${translate('Prompt')}: ${translate("The confirmation is not identical.")}';

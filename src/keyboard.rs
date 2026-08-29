@@ -1549,6 +1549,9 @@ pub mod input_source {
     use crate::ui_interface::{get_local_option, set_local_option};
 
     pub const CONFIG_OPTION_INPUT_SOURCE: &str = "input-source";
+    const CONFIG_OPTION_INPUT_SOURCE_PERMISSION_FALLBACK: &str =
+        "airar-input-source-permission-fallback";
+    const INPUT_SOURCE_PERMISSION_FALLBACK_VERSION: &str = "macos-v1";
     // rdev grab mode
     pub const CONFIG_INPUT_SOURCE_1: &str = "Input source 1";
     pub const CONFIG_INPUT_SOURCE_1_TIP: &str = "input_source_1_tip";
@@ -1558,6 +1561,53 @@ pub mod input_source {
 
     pub const CONFIG_INPUT_SOURCE_DEFAULT: &str = CONFIG_INPUT_SOURCE_1;
 
+    fn source_after_permission_check(
+        configured: &str,
+        fallback_marker: &str,
+        has_permission: bool,
+    ) -> (String, &'static str) {
+        let configured = if configured.is_empty() {
+            CONFIG_INPUT_SOURCE_DEFAULT
+        } else {
+            configured
+        };
+        if !has_permission {
+            let automatic = configured == CONFIG_INPUT_SOURCE_1
+                || fallback_marker == INPUT_SOURCE_PERMISSION_FALLBACK_VERSION;
+            return (
+                CONFIG_INPUT_SOURCE_2.to_owned(),
+                if automatic {
+                    INPUT_SOURCE_PERMISSION_FALLBACK_VERSION
+                } else {
+                    ""
+                },
+            );
+        }
+        if fallback_marker == INPUT_SOURCE_PERMISSION_FALLBACK_VERSION {
+            return (CONFIG_INPUT_SOURCE_1.to_owned(), "");
+        }
+        (configured.to_owned(), "")
+    }
+
+    #[cfg(target_os = "macos")]
+    fn reconcile_macos_permission_fallback(has_permission: bool) -> String {
+        let configured = get_local_option(CONFIG_OPTION_INPUT_SOURCE.to_owned());
+        let fallback_marker =
+            get_local_option(CONFIG_OPTION_INPUT_SOURCE_PERMISSION_FALLBACK.to_owned());
+        let (source, marker) =
+            source_after_permission_check(&configured, &fallback_marker, has_permission);
+        if configured != source {
+            set_local_option(CONFIG_OPTION_INPUT_SOURCE.to_owned(), source.clone());
+        }
+        if fallback_marker != marker {
+            set_local_option(
+                CONFIG_OPTION_INPUT_SOURCE_PERMISSION_FALLBACK.to_owned(),
+                marker.to_owned(),
+            );
+        }
+        source
+    }
+
     pub fn init_input_source() {
         #[cfg(target_os = "linux")]
         if !crate::platform::linux::is_x11() {
@@ -1566,13 +1616,16 @@ pub mod input_source {
             return;
         }
         #[cfg(target_os = "macos")]
-        if !crate::platform::macos::is_can_input_monitoring(false) {
-            log::error!("init_input_source, is_can_input_monitoring() false");
-            set_local_option(
-                CONFIG_OPTION_INPUT_SOURCE.to_string(),
-                CONFIG_INPUT_SOURCE_2.to_string(),
-            );
-            return;
+        {
+            let has_permission = crate::platform::macos::is_can_input_monitoring(false);
+            let input_source = reconcile_macos_permission_fallback(has_permission);
+            if !has_permission {
+                log::error!("init_input_source, is_can_input_monitoring() false");
+                return;
+            }
+            if input_source == CONFIG_INPUT_SOURCE_1 {
+                super::IS_RDEV_ENABLED.store(true, super::Ordering::SeqCst);
+            }
         }
         let cur_input_source = get_cur_session_input_source();
         if cur_input_source == CONFIG_INPUT_SOURCE_1 {
@@ -1583,6 +1636,13 @@ pub mod input_source {
 
     pub fn change_input_source(session_id: SessionID, input_source: String) {
         let cur_input_source = get_cur_session_input_source();
+        #[cfg(target_os = "macos")]
+        if input_source == CONFIG_INPUT_SOURCE_2 {
+            set_local_option(
+                CONFIG_OPTION_INPUT_SOURCE_PERMISSION_FALLBACK.to_owned(),
+                String::new(),
+            );
+        }
         if cur_input_source == input_source {
             return;
         }
@@ -1592,6 +1652,11 @@ pub mod input_source {
                 log::error!("change_input_source, is_can_input_monitoring() false");
                 return;
             }
+            #[cfg(target_os = "macos")]
+            set_local_option(
+                CONFIG_OPTION_INPUT_SOURCE_PERMISSION_FALLBACK.to_owned(),
+                String::new(),
+            );
             // It is ok to start grab loop multiple times.
             super::client::start_grab_loop();
             super::IS_RDEV_ENABLED.store(true, super::Ordering::SeqCst);
@@ -1637,5 +1702,157 @@ pub mod input_source {
                 CONFIG_INPUT_SOURCE_2_TIP.to_string(),
             ),
         ]
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn permission_fallback_restores_only_automatic_source_two() {
+            let (source, marker) = source_after_permission_check("", "", false);
+            assert_eq!(source, CONFIG_INPUT_SOURCE_2);
+            assert_eq!(marker, INPUT_SOURCE_PERMISSION_FALLBACK_VERSION);
+
+            let (source, marker) = source_after_permission_check(&source, marker, true);
+            assert_eq!(source, CONFIG_INPUT_SOURCE_1);
+            assert_eq!(marker, "");
+
+            let (source, marker) = source_after_permission_check(CONFIG_INPUT_SOURCE_2, "", true);
+            assert_eq!(source, CONFIG_INPUT_SOURCE_2);
+            assert_eq!(marker, "");
+
+            let (source, marker) = source_after_permission_check(CONFIG_INPUT_SOURCE_2, "", false);
+            assert_eq!(source, CONFIG_INPUT_SOURCE_2);
+            assert_eq!(marker, "");
+        }
+    }
+}
+
+#[cfg(all(feature = "flutter", target_os = "macos"))]
+const AIRAR_KEYBOARD_MODE_MIGRATION_OPTION: &str = "airar-keyboard-mode-migration";
+#[cfg(all(feature = "flutter", target_os = "macos"))]
+const AIRAR_KEYBOARD_MODE_MIGRATION_VERSION: &str = "macos-windows-translate-v1";
+
+#[cfg(all(feature = "flutter", target_os = "macos"))]
+fn airar_keyboard_mode_migration(
+    managed: bool,
+    input_source: &str,
+    peer_platform: &str,
+    current_mode: &str,
+    migration_marker: &str,
+    translate_supported: bool,
+) -> Option<String> {
+    if !managed
+        || input_source != input_source::CONFIG_INPUT_SOURCE_1
+        || !peer_platform.eq_ignore_ascii_case("windows")
+        || migration_marker == AIRAR_KEYBOARD_MODE_MIGRATION_VERSION
+        || !translate_supported
+    {
+        return None;
+    }
+    Some(if current_mode == "map" {
+        "translate".to_owned()
+    } else {
+        current_mode.to_owned()
+    })
+}
+
+#[cfg(all(feature = "flutter", target_os = "macos"))]
+pub fn migrate_airar_macos_windows_keyboard_mode(
+    peer_config: &mut hbb_common::config::PeerConfig,
+    peer_platform: &str,
+    peer_version: i64,
+) {
+    let marker = peer_config
+        .options
+        .get(AIRAR_KEYBOARD_MODE_MIGRATION_OPTION)
+        .map(String::as_str)
+        .unwrap_or_default();
+    let translate_supported = crate::common::is_keyboard_mode_supported(
+        &KeyboardMode::Translate,
+        peer_version,
+        peer_platform,
+    );
+    if let Some(mode) = airar_keyboard_mode_migration(
+        hbb_common::config::is_airar_managed(),
+        &input_source::get_cur_session_input_source(),
+        peer_platform,
+        &peer_config.keyboard_mode,
+        marker,
+        translate_supported,
+    ) {
+        peer_config.keyboard_mode = mode;
+        peer_config.options.insert(
+            AIRAR_KEYBOARD_MODE_MIGRATION_OPTION.to_owned(),
+            AIRAR_KEYBOARD_MODE_MIGRATION_VERSION.to_owned(),
+        );
+    }
+}
+
+#[cfg(all(test, feature = "flutter", target_os = "macos"))]
+mod airar_keyboard_mode_tests {
+    use super::*;
+
+    #[test]
+    fn migrates_map_once_and_preserves_later_explicit_map_choice() {
+        let migrated = airar_keyboard_mode_migration(
+            true,
+            input_source::CONFIG_INPUT_SOURCE_1,
+            "Windows",
+            "map",
+            "",
+            true,
+        );
+        assert_eq!(migrated.as_deref(), Some("translate"));
+
+        let explicit_map = airar_keyboard_mode_migration(
+            true,
+            input_source::CONFIG_INPUT_SOURCE_1,
+            "Windows",
+            "map",
+            AIRAR_KEYBOARD_MODE_MIGRATION_VERSION,
+            true,
+        );
+        assert_eq!(explicit_map, None);
+    }
+
+    #[test]
+    fn migration_is_limited_to_source_one_and_supported_windows_peers() {
+        for (source, platform, supported) in [
+            (input_source::CONFIG_INPUT_SOURCE_2, "Windows", true),
+            (input_source::CONFIG_INPUT_SOURCE_1, "Linux", true),
+            (input_source::CONFIG_INPUT_SOURCE_1, "Windows", false),
+        ] {
+            assert_eq!(
+                airar_keyboard_mode_migration(true, source, platform, "map", "", supported),
+                None
+            );
+        }
+    }
+
+    #[test]
+    fn migration_marks_non_map_defaults_without_overwriting_them() {
+        let migrated = airar_keyboard_mode_migration(
+            true,
+            input_source::CONFIG_INPUT_SOURCE_1,
+            "Windows",
+            "legacy",
+            "",
+            true,
+        );
+        assert_eq!(migrated.as_deref(), Some("legacy"));
+
+        assert_eq!(
+            airar_keyboard_mode_migration(
+                false,
+                input_source::CONFIG_INPUT_SOURCE_1,
+                "Windows",
+                "map",
+                "",
+                true,
+            ),
+            None
+        );
     }
 }

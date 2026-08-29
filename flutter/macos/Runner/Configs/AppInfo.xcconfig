@@ -10,7 +10,7 @@ PRODUCT_NAME = AIRAR Remote Admin
 // The application's bundle identifier
 PRODUCT_BUNDLE_IDENTIFIER = com.airar.remote.admin
 
-// AppIcon.icns is the temporary upstream placeholder until AIRAR supplies a branded icon.
+// AIRAR AppIcon.icns is generated from the approved square brand asset.
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 AIRAR. All rights reserved.

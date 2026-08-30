@@ -30,6 +30,11 @@ for plist in daemon agent; do
         "${repo_root}/src/platform/privileges_scripts/${plist}.plist" > "$rendered"
     /usr/bin/plutil -lint "$rendered" >/dev/null
     ! /usr/bin/grep -Fq '__AIRAR_' "$rendered" || fail "unresolved token in ${plist}.plist"
+    if [[ "$plist" == daemon ]]; then
+        rendered_daemon_program="$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "$rendered")"
+        [[ "$rendered_daemon_program" == '/Applications/AIRAR Remote.app/Contents/MacOS/service' ]] || fail 'daemon template must execute the embedded service directly'
+        ! /usr/bin/grep -Eq '<string>(/bin/)?(ba|z|k)?sh</string>|<string>-c</string>' "$rendered" || fail 'daemon template must not invoke a command shell'
+    fi
     /bin/rm -f "$rendered"
 done
 
@@ -54,8 +59,14 @@ if [[ -n "$package_path" ]]; then
     /usr/bin/codesign --verify --deep --strict "${payload}/Applications/AIRAR Remote.app"
     daemon_label="$(/usr/libexec/PlistBuddy -c 'Print :Label' "${payload}/Library/LaunchDaemons/com.airar.remote.admin_service.plist")"
     agent_label="$(/usr/libexec/PlistBuddy -c 'Print :Label' "${payload}/Library/LaunchAgents/com.airar.remote.admin_server.plist")"
+    daemon_program="$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "${payload}/Library/LaunchDaemons/com.airar.remote.admin_service.plist")"
+    daemon_argument_count="$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments' "${payload}/Library/LaunchDaemons/com.airar.remote.admin_service.plist" | /usr/bin/grep -c '^    ' || true)"
     [[ "$daemon_label" == 'com.airar.remote.admin_service' ]] || fail 'daemon label is inconsistent'
     [[ "$agent_label" == 'com.airar.remote.admin_server' ]] || fail 'agent label is inconsistent'
+    [[ "$daemon_program" == '/Applications/AIRAR Remote.app/Contents/MacOS/service' ]] || fail 'daemon must execute the embedded service directly'
+    [[ "$daemon_argument_count" == 1 ]] || fail 'daemon ProgramArguments must contain only the direct service path'
+    ! /usr/bin/grep -Eq '<string>(/bin/)?(ba|z|k)?sh</string>|<string>-c</string>' \
+        "${payload}/Library/LaunchDaemons/com.airar.remote.admin_service.plist" || fail 'daemon must not invoke a command shell'
 fi
 
 printf '%s\n' 'AIRAR macOS package validation passed.'

@@ -1,0 +1,112 @@
+#!/bin/sh
+
+set -eu
+
+app="/Applications/AIRAR Remote.app"
+old_app="/Applications/AIRAR Remote Admin.app"
+old_app_backup="/Applications/AIRAR Remote Admin.app.airar-legacy-backup"
+daemon_label="com.airar.remote.admin_service"
+agent_label="com.airar.remote.admin_server"
+daemon_plist="/Library/LaunchDaemons/${daemon_label}.plist"
+agent_plist="/Library/LaunchAgents/${agent_label}.plist"
+config_dir="com.carriez.AIRAR-Remote-Admin"
+config_name="AIRAR Remote Admin"
+
+log() {
+    /usr/bin/logger -t airar-remote-pkg "$*"
+    printf '%s\n' "AIRAR Remote: $*"
+}
+
+bootout_legacy() {
+    domain="$1"
+    label="$2"
+    plist="$3"
+    /bin/launchctl bootout "${domain}/${label}" >/dev/null 2>&1 || \
+        /bin/launchctl unload -w "$plist" >/dev/null 2>&1 || true
+    /bin/rm -f "$plist"
+}
+
+if [ ! -x "${app}/Contents/MacOS/AIRAR Remote" ] || \
+   [ ! -x "${app}/Contents/MacOS/service" ]; then
+    log "installed application is incomplete"
+    exit 1
+fi
+
+/usr/sbin/chown -R root:wheel "$app"
+/bin/chmod 0644 "$daemon_plist" "$agent_plist"
+/usr/sbin/chown root:wheel "$daemon_plist" "$agent_plist"
+
+console_user=$(/usr/bin/stat -f '%Su' /dev/console 2>/dev/null || true)
+console_uid=""
+case "$console_user" in
+    ""|root|loginwindow|_mbsetupuser) ;;
+    *) console_uid=$(/usr/bin/id -u "$console_user" 2>/dev/null || true) ;;
+esac
+
+if [ -n "$console_uid" ]; then
+    source_preferences="/Users/${console_user}/Library/Preferences/${config_dir}"
+    root_preferences="/var/root/Library/Preferences/${config_dir}"
+    /bin/mkdir -p "$root_preferences"
+    /usr/sbin/chown root:wheel "$root_preferences"
+    /bin/chmod 0700 "$root_preferences"
+    for filename in "${config_name}.toml" "${config_name}2.toml"; do
+        if [ -f "${source_preferences}/${filename}" ]; then
+            /bin/cp -f "${source_preferences}/${filename}" "${root_preferences}/${filename}"
+            /usr/sbin/chown root:wheel "${root_preferences}/${filename}"
+            /bin/chmod 0600 "${root_preferences}/${filename}"
+        fi
+    done
+fi
+
+/bin/launchctl bootout "system/${daemon_label}" >/dev/null 2>&1 || \
+    /bin/launchctl unload -w "$daemon_plist" >/dev/null 2>&1 || true
+if ! /bin/launchctl bootstrap system "$daemon_plist" >/dev/null 2>&1; then
+    /bin/launchctl load -w "$daemon_plist"
+fi
+/bin/launchctl kickstart -k "system/${daemon_label}"
+if ! /bin/launchctl print "system/${daemon_label}" >/dev/null 2>&1; then
+    log "LaunchDaemon registration failed"
+    exit 1
+fi
+
+if [ -n "$console_uid" ]; then
+    /bin/launchctl bootout "gui/${console_uid}/${agent_label}" >/dev/null 2>&1 || \
+        /bin/launchctl bootout "user/${console_uid}/${agent_label}" >/dev/null 2>&1 || true
+    if /bin/launchctl bootstrap "gui/${console_uid}" "$agent_plist" >/dev/null 2>&1 || \
+       /bin/launchctl bootstrap "user/${console_uid}" "$agent_plist" >/dev/null 2>&1; then
+        /bin/launchctl kickstart -k "gui/${console_uid}/${agent_label}" >/dev/null 2>&1 || \
+            /bin/launchctl kickstart -k "user/${console_uid}/${agent_label}" >/dev/null 2>&1 || true
+        log "LaunchAgent activated for ${console_user} (${console_uid})"
+    else
+        log "LaunchAgent will start at the next Aqua login"
+    fi
+else
+    log "no Aqua console user; LaunchAgent will start at the next login"
+fi
+
+bootout_legacy system "com.carriez.AIRAR Remote Admin_service" "/Library/LaunchDaemons/com.carriez.AIRAR Remote Admin_service.plist"
+bootout_legacy system "com.carriez.AIRAR Remote_service" "/Library/LaunchDaemons/com.carriez.AIRAR Remote_service.plist"
+bootout_legacy system "com.carriez.RustDesk_service" "/Library/LaunchDaemons/com.carriez.RustDesk_service.plist"
+
+if [ -n "$console_uid" ]; then
+    for legacy_label in "com.carriez.AIRAR Remote Admin_server" "com.carriez.AIRAR Remote_server" "com.carriez.RustDesk_server"; do
+        /bin/launchctl bootout "gui/${console_uid}/${legacy_label}" >/dev/null 2>&1 || \
+            /bin/launchctl bootout "user/${console_uid}/${legacy_label}" >/dev/null 2>&1 || true
+    done
+fi
+/bin/rm -f \
+    "/Library/LaunchAgents/com.carriez.AIRAR Remote Admin_server.plist" \
+    "/Library/LaunchAgents/com.carriez.AIRAR Remote_server.plist" \
+    "/Library/LaunchAgents/com.carriez.RustDesk_server.plist"
+
+if [ -d "$old_app" ]; then
+    if [ ! -e "$old_app_backup" ]; then
+        /bin/mv "$old_app" "$old_app_backup"
+        log "previous application retained at ${old_app_backup}"
+    else
+        log "previous application left in place because ${old_app_backup} already exists"
+    fi
+fi
+
+log "background service installation complete"
+exit 0

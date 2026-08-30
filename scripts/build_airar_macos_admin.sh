@@ -7,7 +7,7 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 build_deps="${repo_root}/.build-deps"
 key_file="${AIRAR_PUBLIC_KEY_FILE:-${1:-${repo_root}/id_ed25519.pub}}"
 requested_identity="${AIRAR_CODESIGN_IDENTITY:-${2:-}}"
-app_name="AIRAR Remote Admin"
+app_name="AIRAR Remote"
 artifact="${repo_root}/flutter/build/macos/Build/Products/Release/${app_name}.app"
 
 fail() {
@@ -105,10 +105,10 @@ RUST_LOG=info flutter_rust_bridge_codegen \
     --c-output ./flutter/macos/Runner/bridge_generated.h
 cp ./flutter/macos/Runner/bridge_generated.h ./flutter/ios/Runner/bridge_generated.h
 
-printf 'Building AIRAR macOS Admin for arm64 with managed ID/relay endpoints.\n'
+printf 'Building AIRAR Remote for macOS arm64 with managed ID/relay endpoints.\n'
 ./build.py --flutter --hwcodec --unix-file-copy-paste --screencapturekit
 
 [[ -d "$artifact" ]] || fail "build completed without the expected app: $artifact"
 [[ -x "${artifact}/Contents/MacOS/${app_name}" ]] || fail "app executable is missing: ${app_name}"
 [[ "$(file -b "${artifact}/Contents/MacOS/${app_name}")" == *"arm64"* ]] || fail "app executable is not arm64"
-printf 'AIRAR macOS Admin app built: %s\n' "$artifact"
+printf 'AIRAR Remote macOS app built: %s\n' "$artifact"

@@ -1,6 +1,6 @@
 # AIRAR macOS Admin branding audit
 
-The managed build sets the core application name to `AIRAR Remote Admin`. Flutter
+The managed build sets the core application name to `AIRAR Remote`. Flutter
 translation output then replaces product-name references with `AIRAR`, while the
 About page keeps the upstream open-source attribution and license text.
 
@@ -23,6 +23,6 @@ Audit commands:
 ```sh
 rg -n 'RustDesk|rustdesk\.com|github\.com/rustdesk' flutter/lib src \
   --glob '*.dart' --glob '*.rs' --glob '*.swift' --glob '*.xib'
-strings "AIRAR Remote Admin.app/Contents/MacOS/AIRAR Remote Admin" | \
+strings "AIRAR Remote.app/Contents/MacOS/AIRAR Remote" | \
   rg 'AIRAR|rustdesk\.com|rs-ny\.rustdesk\.com'
 ```

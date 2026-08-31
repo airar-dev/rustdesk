@@ -35,9 +35,10 @@ require_executable "${vcpkg_root}/vcpkg"
 
 rust_version="$(${cargo_bin} --version | awk '{print $2}')"
 [[ "${rust_version}" == "1.81.0" ]] || fail "Rust 1.81.0 is required; found ${rust_version}"
-flutter_version="$(${flutter_bin} --version)"
-flutter_version="${flutter_version%%$'\n'*}"
-[[ "${flutter_version}" == "Flutter 3.24.5 "* ]] || fail "Flutter 3.24.5 is required; found ${flutter_version}"
+flutter_version_file="${build_deps}/flutter/version"
+[[ -r "${flutter_version_file}" ]] || fail "Flutter version file is missing: ${flutter_version_file}"
+flutter_version="$(tr -d '\r\n' < "${flutter_version_file}")"
+[[ "${flutter_version}" == "3.24.5" ]] || fail "Flutter 3.24.5 is required; found ${flutter_version}"
 nasm_version="$(${nasm_dir}/nasm --version)"
 [[ "${nasm_version}" == "NASM version 2.16.03 "* ]] || fail "NASM 2.16.03 is required; found ${nasm_version}"
 

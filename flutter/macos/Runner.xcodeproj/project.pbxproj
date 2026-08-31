@@ -18,6 +18,18 @@
 			name = "Flutter Assemble";
 			productName = FLX;
 		};
+		A19F31D042E746D9A7D8E211 /* AIRAR Package */ = {
+			isa = PBXAggregateTarget;
+			buildConfigurationList = A19F31D442E746D9A7D8E211 /* Build configuration list for PBXAggregateTarget "AIRAR Package" */;
+			buildPhases = (
+				A19F31D142E746D9A7D8E211 /* Build service package */,
+			);
+			dependencies = (
+				A19F31D342E746D9A7D8E211 /* PBXTargetDependency */,
+			);
+			name = "AIRAR Package";
+			productName = "AIRAR Package";
+		};
 /* End PBXAggregateTarget section */
 
 /* Begin PBXBuildFile section */
@@ -39,6 +51,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 33CC111A2044C6BA0003C045;
 			remoteInfo = FLX;
+		};
+		A19F31D242E746D9A7D8E211 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 33CC10E52044A3C60003C045 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 33CC10EC2044A3C60003C045;
+			remoteInfo = Runner;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -244,6 +263,9 @@
 						CreatedOnToolsVersion = 9.2;
 						ProvisioningStyle = Manual;
 					};
+					A19F31D042E746D9A7D8E211 = {
+						CreatedOnToolsVersion = 26.0;
+					};
 				};
 			};
 			buildConfigurationList = 33CC10E82044A3C60003C045 /* Build configuration list for PBXProject "Runner" */;
@@ -261,6 +283,7 @@
 			targets = (
 				33CC10EC2044A3C60003C045 /* Runner */,
 				33CC111A2044C6BA0003C045 /* Flutter Assemble */,
+				A19F31D042E746D9A7D8E211 /* AIRAR Package */,
 			);
 		};
 /* End PBXProject section */
@@ -393,6 +416,25 @@
 			shellPath = /bin/sh;
 			shellScript = "\"${PROJECT_DIR}/../../scripts/xcode_build_airar_macos.sh\"\n";
 		};
+		A19F31D142E746D9A7D8E211 /* Build service package */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Build service package";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "set -euo pipefail\n\nif [[ \"${CONFIGURATION}\" != Release ]]; then\n  echo \"error: AIRAR Package must use the Release build configuration.\" >&2\n  exit 1\nfi\n\nrepo_root=\"${PROJECT_DIR}/../..\"\napp_path=\"${BUILT_PRODUCTS_DIR}/AIRAR Remote.app\"\noutput_dir=\"${repo_root}/artifacts/macos\"\n\"${repo_root}/scripts/package_airar_macos.sh\" --app \"${app_path}\" --output-dir \"${output_dir}\"\nversion=$(/usr/bin/plutil -extract CFBundleShortVersionString raw -o - \"${app_path}/Contents/Info.plist\")\npkg_path=\"${output_dir}/AIRAR-Remote-${version}-arm64.pkg\"\n\"${repo_root}/scripts/test_airar_macos_package.sh\" \"${pkg_path}\"\necho \"AIRAR package ready: ${pkg_path}\"\n";
+		};
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -413,6 +455,11 @@
 			isa = PBXTargetDependency;
 			target = 33CC111A2044C6BA0003C045 /* Flutter Assemble */;
 			targetProxy = 33CC111F2044C79F0003C045 /* PBXContainerItemProxy */;
+		};
+		A19F31D342E746D9A7D8E211 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 33CC10EC2044A3C60003C045 /* Runner */;
+			targetProxy = A19F31D242E746D9A7D8E211 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -694,6 +741,24 @@
 			};
 			name = Release;
 		};
+		A19F31D542E746D9A7D8E211 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		A19F31D642E746D9A7D8E211 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		A19F31D742E746D9A7D8E211 /* Profile */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+			};
+			name = Profile;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -723,6 +788,16 @@
 				33CC111C2044C6BA0003C045 /* Debug */,
 				33CC111D2044C6BA0003C045 /* Release */,
 				338D0CEB231458BD00FA5F75 /* Profile */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A19F31D442E746D9A7D8E211 /* Build configuration list for PBXAggregateTarget "AIRAR Package" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A19F31D542E746D9A7D8E211 /* Debug */,
+				A19F31D642E746D9A7D8E211 /* Release */,
+				A19F31D742E746D9A7D8E211 /* Profile */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

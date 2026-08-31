@@ -26,11 +26,30 @@ The existing command-line release workflow remains available:
 
 It is independent from the Xcode workflow and continues to use the same managed AIRAR server/public-key validation.
 
-## Build the service installer package
+## Build a local test service installer package
 
 The installer uses the stable bundle and launchd identity `com.airar.remote.admin`, so changing the visible product name from `AIRAR Remote Admin` to `AIRAR Remote` does not intentionally reset macOS privacy permissions. Managed configuration files also remain under `~/Library/Preferences/com.carriez.AIRAR-Remote-Admin` with the existing `AIRAR Remote Admin*.toml` names.
 
-To build Release in Xcode, choose **Product → Scheme → Edit Scheme**, set the Run or Archive build configuration to Release, and build. Find the result by right-clicking the product and choosing **Show in Finder**, then package that exact signed app:
+For a one-button Xcode build, open `Runner.xcworkspace`, select the shared `AIRAR Package` scheme and `My Mac`, then press `Cmd-B`. The scheme builds the `Runner` dependency in Release with the signing team and identity selected in Xcode, packages that exact signed app with its embedded service, and validates the final payload. A validation failure fails the Xcode build. The package is written to:
+
+```text
+artifacts/macos/AIRAR-Remote-<version>-arm64.pkg
+```
+
+This is a **Local Test Package**, not a customer distribution package. With the normal `Apple Development` Xcode identity it contains a development-signed app and the PKG itself is unsigned. A different Mac can reject it because Apple Development trust is intended for development machines and the installer has neither a Developer ID Installer signature nor an Apple notarization ticket.
+
+The terminal equivalent of the Xcode scheme is:
+
+```bash
+xcodebuild \
+  -workspace flutter/macos/Runner.xcworkspace \
+  -scheme "AIRAR Package" \
+  -configuration Release \
+  -destination 'platform=macOS,arch=arm64' \
+  build
+```
+
+To package a Release app that was built separately, pass that exact signed app explicitly:
 
 ```bash
 ./scripts/package_airar_macos.sh \
@@ -41,12 +60,6 @@ Alternatively, build Release from the workspace and package it in one repeatable
 
 ```bash
 ./scripts/package_airar_macos.sh --build
-```
-
-The default output is:
-
-```text
-artifacts/macos/AIRAR-Remote-<version>-arm64.pkg
 ```
 
 The script requires the outer app and its embedded `Contents/MacOS/service` to have the same non-ad-hoc Apple Development or Developer ID Application signature. Local Apple Development builds can produce an unsigned installer package for testing. If a Developer ID Installer certificate is installed, sign the installer with:
@@ -86,4 +99,47 @@ These checks prove local launchd readiness only; a real remote-control test stil
 sudo ./scripts/uninstall_airar_macos.sh
 ```
 
-For customer distribution, use Developer ID Application signing with hardened runtime and secure timestamps on every nested code object, sign the package with Developer ID Installer, submit the final package to Apple notarization, and staple the accepted ticket. Creating a signed package does not replace notarization. Never commit `LocalSigning.xcconfig`, certificates, private keys, provisioning profiles, or build products.
+## Build a customer distribution package
+
+External distribution requires two certificates, including their private keys, from the Apple Developer account for the same team:
+
+- `Developer ID Application` signs the app, service, frameworks, and other nested executable code.
+- `Developer ID Installer` signs the PKG.
+
+Create or request both certificates in Apple Developer **Certificates, Identifiers & Profiles**, then install the certificates and private keys in the login Keychain. An Apple Developer team member without certificate permission must ask the Account Holder or an Admin to create or authorize them. Confirm the machine state without exposing credentials:
+
+```bash
+./scripts/check_airar_macos_distribution.sh
+```
+
+Store notarization credentials once in the Keychain. This form prompts securely for the app-specific password instead of placing it in the command or repository:
+
+```bash
+xcrun notarytool store-credentials "AIRAR_NOTARY_PROFILE" \
+  --apple-id "YOUR_APPLE_ID" \
+  --team-id "YOUR_TEAM_ID"
+```
+
+Then build the real distribution package:
+
+```bash
+export AIRAR_NOTARY_PROFILE="AIRAR_NOTARY_PROFILE"
+./scripts/distribute_airar_macos.sh
+```
+
+If more than one matching identity is installed, also set the exact names reported by `security find-identity -v`:
+
+```bash
+export AIRAR_APPLICATION_IDENTITY="Developer ID Application: Company (TEAMID)"
+export AIRAR_INSTALLER_IDENTITY="Developer ID Installer: Company (TEAMID)"
+```
+
+The distribution command uses a separate temporary DerivedData directory and explicitly requests Developer ID Application signing from Xcode. It never re-signs with `codesign --deep`. It fails before producing a distributable result unless the app and every nested Mach-O have the same Developer ID Application team, hardened runtime, and secure timestamp; the PKG has a Developer ID Installer signature; Apple notarization returns `Accepted`; stapling succeeds and validates; and both `pkgutil --check-signature` and `spctl --type install` accept the final package.
+
+The successful artifact is deliberately named differently from the local package:
+
+```text
+artifacts/macos/AIRAR-Remote-<version>-arm64-distribution.pkg
+```
+
+Never commit `LocalSigning.xcconfig`, notarization credentials, certificates, private keys, provisioning profiles, or build products.

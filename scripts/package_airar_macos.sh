@@ -114,12 +114,29 @@ service_team="$(signature_field "$service_executable" TeamIdentifier)"
 [[ -n "$app_team" && "$service_team" == "$app_team" ]] || fail 'embedded service TeamIdentifier differs from the outer app'
 
 if [[ "$app_authority" == Developer\ ID\ Application:* ]]; then
-    for target in "$service_executable" "$app_path"; do
+    validate_developer_id_code() {
+        local target="$1"
+        local signature_details
+        local authority
+        local team
+        local timestamp
         signature_details="$(codesign -d --verbose=4 "$target" 2>&1)"
+        authority="$(/usr/bin/sed -n 's/^Authority=//p' <<< "$signature_details" | /usr/bin/head -n 1)"
+        team="$(/usr/bin/sed -n 's/^TeamIdentifier=//p' <<< "$signature_details" | /usr/bin/head -n 1)"
+        timestamp="$(/usr/bin/sed -n 's/^Timestamp=//p' <<< "$signature_details" | /usr/bin/head -n 1)"
+        [[ "$authority" == "$app_authority" ]] || fail "nested code is not signed with the app Developer ID identity: ${target}"
+        [[ "$team" == "$app_team" ]] || fail "nested code TeamIdentifier differs from the outer app: ${target}"
         [[ "$signature_details" =~ flags=0x[0-9a-fA-F]+\(runtime\) ]] || \
             fail "Developer ID code lacks hardened runtime: ${target}"
-        [[ "$signature_details" == *$'\nTimestamp='* ]] || fail "Developer ID code lacks a secure timestamp: ${target}"
-    done
+        [[ -n "$timestamp" && "$timestamp" != none ]] || fail "Developer ID code lacks a secure timestamp: ${target}"
+    }
+
+    while IFS= read -r -d '' target; do
+        if [[ "$(file -b "$target")" == *Mach-O* ]]; then
+            validate_developer_id_code "$target"
+        fi
+    done < <(/usr/bin/find "${app_path}/Contents" -type f -print0)
+    validate_developer_id_code "$app_path"
 elif [[ "$app_authority" != Apple\ Development:* ]]; then
     fail "unsupported local app signature: ${app_authority}"
 fi

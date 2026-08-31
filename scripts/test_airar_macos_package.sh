@@ -3,7 +3,8 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-package_path="${1:-}"
+package_path=""
+distribution=0
 
 fail() {
     printf 'AIRAR macOS package validation error: %s\n' "$*" >&2
@@ -12,14 +13,40 @@ fail() {
 
 [[ "$(uname -s)" == Darwin ]] || fail 'macOS is required'
 
+while (( $# > 0 )); do
+    case "$1" in
+        --distribution)
+            distribution=1
+            shift
+            ;;
+        -h|--help)
+            printf '%s\n' 'Usage: scripts/test_airar_macos_package.sh [--distribution] [PACKAGE]'
+            exit 0
+            ;;
+        -* )
+            fail "unknown argument: $1"
+            ;;
+        *)
+            [[ -z "$package_path" ]] || fail 'only one package path may be supplied'
+            package_path="$1"
+            shift
+            ;;
+    esac
+done
+
+(( distribution == 0 )) || [[ -n "$package_path" ]] || fail '--distribution requires a package path'
+
 [[ "$(/usr/bin/sed -n 's/^PRODUCT_NAME = //p' "${repo_root}/flutter/macos/Runner/Configs/AppInfo.xcconfig")" == 'AIRAR Remote' ]] || fail 'Xcode product name is inconsistent'
 /usr/bin/grep -Fq 'return "com.airar.remote.admin".to_owned();' "${repo_root}/src/common.rs" || fail 'stable launchd full name is missing'
 /usr/bin/grep -Fq '"AIRAR Remote Admin".to_owned()' "${repo_root}/libs/hbb_common/src/config.rs" || fail 'legacy managed config location is not preserved'
 ! /usr/bin/grep -Eq 'com\.carriez\.\{\}|format!\("com\.carriez\.' "${repo_root}/src/platform/macos.rs" || fail 'display-name-derived launchd path remains in macos.rs'
 ! /usr/bin/grep -Fq 'osascript' "${repo_root}/packaging/macos/scripts/postinstall" || fail 'root postinstall must not invoke osascript'
 /bin/sh -n "${repo_root}/packaging/macos/scripts/postinstall"
+/bin/bash -n "${repo_root}/scripts/check_airar_macos_distribution.sh"
+/bin/bash -n "${repo_root}/scripts/distribute_airar_macos.sh"
 /bin/bash -n "${repo_root}/scripts/package_airar_macos.sh"
 /bin/bash -n "${repo_root}/scripts/test_airar_macos_package.sh"
+/bin/bash -n "${repo_root}/scripts/xcode_build_airar_macos.sh"
 
 for plist in daemon agent; do
     rendered="$(mktemp "${TMPDIR:-/tmp}/airar-${plist}.XXXXXX")"
@@ -57,6 +84,31 @@ if [[ -n "$package_path" ]]; then
     [[ -x "${expanded}/package/Scripts/postinstall" ]] || fail 'postinstall is missing or not executable'
     /usr/bin/codesign --verify --strict "${payload}/Applications/AIRAR Remote.app/Contents/MacOS/service"
     /usr/bin/codesign --verify --deep --strict "${payload}/Applications/AIRAR Remote.app"
+    if (( distribution )); then
+        app_signature="$(/usr/bin/codesign -d --verbose=4 "${payload}/Applications/AIRAR Remote.app" 2>&1)"
+        [[ "$app_signature" == *$'\nAuthority=Developer ID Application:'* ]] || fail 'distribution app is not signed with Developer ID Application'
+        [[ "$app_signature" =~ flags=0x[0-9a-fA-F]+\(runtime\) ]] || fail 'distribution app lacks hardened runtime'
+        app_authority="$(/usr/bin/sed -n 's/^Authority=//p' <<< "$app_signature" | /usr/bin/head -n 1)"
+        app_team="$(/usr/bin/sed -n 's/^TeamIdentifier=//p' <<< "$app_signature" | /usr/bin/head -n 1)"
+        app_timestamp="$(/usr/bin/sed -n 's/^Timestamp=//p' <<< "$app_signature" | /usr/bin/head -n 1)"
+        [[ -n "$app_timestamp" && "$app_timestamp" != none ]] || fail 'distribution app lacks a secure timestamp'
+        while IFS= read -r -d '' code_path; do
+            if [[ "$(/usr/bin/file -b "$code_path")" == *Mach-O* ]]; then
+                code_signature="$(/usr/bin/codesign -d --verbose=4 "$code_path" 2>&1)"
+                code_authority="$(/usr/bin/sed -n 's/^Authority=//p' <<< "$code_signature" | /usr/bin/head -n 1)"
+                code_team="$(/usr/bin/sed -n 's/^TeamIdentifier=//p' <<< "$code_signature" | /usr/bin/head -n 1)"
+                code_timestamp="$(/usr/bin/sed -n 's/^Timestamp=//p' <<< "$code_signature" | /usr/bin/head -n 1)"
+                [[ "$code_authority" == "$app_authority" ]] || fail "distribution nested code has a different signing identity: ${code_path}"
+                [[ "$code_team" == "$app_team" ]] || fail "distribution nested code has a different team: ${code_path}"
+                [[ "$code_signature" =~ flags=0x[0-9a-fA-F]+\(runtime\) ]] || fail "distribution nested code lacks hardened runtime: ${code_path}"
+                [[ -n "$code_timestamp" && "$code_timestamp" != none ]] || fail "distribution nested code lacks a secure timestamp: ${code_path}"
+            fi
+        done < <(/usr/bin/find "${payload}/Applications/AIRAR Remote.app/Contents" -type f -print0)
+        package_signature="$(/usr/sbin/pkgutil --check-signature "$package_path" 2>&1)" || fail 'distribution package signature is invalid'
+        [[ "$package_signature" == *'Developer ID Installer:'* ]] || fail 'distribution package is not signed with Developer ID Installer'
+        /usr/bin/xcrun stapler validate "$package_path"
+        /usr/sbin/spctl --assess --verbose=4 --type install "$package_path"
+    fi
     daemon_label="$(/usr/libexec/PlistBuddy -c 'Print :Label' "${payload}/Library/LaunchDaemons/com.airar.remote.admin_service.plist")"
     agent_label="$(/usr/libexec/PlistBuddy -c 'Print :Label' "${payload}/Library/LaunchAgents/com.airar.remote.admin_server.plist")"
     daemon_program="$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "${payload}/Library/LaunchDaemons/com.airar.remote.admin_service.plist")"

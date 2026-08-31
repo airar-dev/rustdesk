@@ -5,7 +5,7 @@ set +x
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 build_deps="${repo_root}/.build-deps"
-key_file="${AIRAR_PUBLIC_KEY_FILE:-${repo_root}/id_ed25519.pub}"
+key_file="${AIRAR_PUBLIC_KEY_FILE:-${repo_root}/config/airar_ed25519_public_key}"
 cargo_bin="${AIRAR_CARGO_BIN:-${HOME}/.cargo/bin/cargo}"
 codegen_bin="${AIRAR_CODEGEN_BIN:-${HOME}/.cargo/bin/flutter_rust_bridge_codegen}"
 flutter_bin="${build_deps}/flutter/bin/flutter"
@@ -43,9 +43,9 @@ nasm_version="$(${nasm_dir}/nasm --version)"
 [[ "${nasm_version}" == "NASM version 2.16.03 "* ]] || fail "NASM 2.16.03 is required; found ${nasm_version}"
 
 public_key="$(tr -d '\r\n' < "${key_file}")"
-[[ "${public_key}" =~ ^[A-Za-z0-9+/]{43}=$ ]] || fail "id_ed25519.pub must contain one Base64-encoded Ed25519 public key"
+[[ "${public_key}" =~ ^[A-Za-z0-9+/]{43}=$ ]] || fail "public key file must contain one Base64-encoded Ed25519 public key"
 decoded_size="$(printf '%s' "${public_key}" | /usr/bin/openssl base64 -d -A | /usr/bin/wc -c | tr -d '[:space:]')"
-[[ "${decoded_size}" == "32" ]] || fail "id_ed25519.pub must decode to exactly 32 bytes"
+[[ "${decoded_size}" == "32" ]] || fail "public key file must decode to exactly 32 bytes"
 
 if [[ "${1:-}" == "--check-only" ]]; then
     printf 'AIRAR Xcode prerequisites are ready.\n'

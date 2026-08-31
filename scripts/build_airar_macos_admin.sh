@@ -5,7 +5,7 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 build_deps="${repo_root}/.build-deps"
-key_file="${AIRAR_PUBLIC_KEY_FILE:-${1:-${repo_root}/id_ed25519.pub}}"
+key_file="${AIRAR_PUBLIC_KEY_FILE:-${1:-${repo_root}/config/airar_ed25519_public_key}}"
 requested_identity="${AIRAR_CODESIGN_IDENTITY:-${2:-}}"
 app_name="AIRAR Remote"
 artifact="${repo_root}/flutter/build/macos/Build/Products/Release/${app_name}.app"

@@ -17,7 +17,7 @@ if [[ -z "${team_id}" && -r "${local_config}" ]]; then
     team_id="$(awk -F= '/^[[:space:]]*DEVELOPMENT_TEAM[[:space:]]*=/{gsub(/[[:space:]]/, "", $2); print $2; exit}' "${local_config}")"
 fi
 [[ "${team_id}" =~ ^[A-Z0-9]{10}$ ]] || fail "pass the 10-character Apple team ID, for example: $0 ABCDE12345"
-[[ -r "${repo_root}/id_ed25519.pub" ]] || fail "place the managed public key at ${repo_root}/id_ed25519.pub first"
+[[ -r "${repo_root}/config/airar_ed25519_public_key" ]] || fail "managed public key is missing: ${repo_root}/config/airar_ed25519_public_key"
 command -v pod >/dev/null 2>&1 || fail "CocoaPods is required (the 'pod' command was not found)"
 
 "${repo_root}/scripts/xcode_build_airar_macos.sh" --check-only

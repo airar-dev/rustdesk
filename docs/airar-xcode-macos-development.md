@@ -1,5 +1,13 @@
 # AIRAR macOS development in Xcode
 
+The managed rendezvous server's Ed25519 **public** key is tracked at
+`config/airar_ed25519_public_key`, so a fresh clone can build without copying a
+key file manually. It is intentionally public and is embedded in client builds
+to verify the server. The corresponding `id_ed25519` private key is never part
+of this repository and remains ignored. To use a different server for a local
+build, set `AIRAR_PUBLIC_KEY_FILE` to a readable file containing that server's
+Base64-encoded public key.
+
 Use the Xcode workspace, not `Runner.xcodeproj`:
 
 ```bash

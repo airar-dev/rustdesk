@@ -37,6 +37,15 @@ done
 (( distribution == 0 )) || [[ -n "$package_path" ]] || fail '--distribution requires a package path'
 
 [[ "$(/usr/bin/sed -n 's/^PRODUCT_NAME = //p' "${repo_root}/flutter/macos/Runner/Configs/AppInfo.xcconfig")" == 'AIRAR Remote' ]] || fail 'Xcode product name is inconsistent'
+/usr/bin/grep -Fqx '/id_ed25519' "${repo_root}/.gitignore" || fail 'server private key must remain ignored'
+public_key_file="${repo_root}/config/airar_ed25519_public_key"
+! git -C "${repo_root}" check-ignore -q -- 'config/airar_ed25519_public_key' || fail 'tracked server public key must not be ignored'
+[[ -r "$public_key_file" ]] || fail 'tracked server public key is missing'
+public_key="$(/usr/bin/tr -d '\r\n' < "$public_key_file")"
+[[ "$public_key" =~ ^[A-Za-z0-9+/]{43}=$ ]] || fail 'tracked server public key is not a Base64 Ed25519 public key'
+[[ "$(printf '%s' "$public_key" | /usr/bin/openssl base64 -d -A | /usr/bin/wc -c | /usr/bin/tr -d '[:space:]')" == 32 ]] || fail 'tracked server public key must decode to 32 bytes'
+/usr/bin/grep -Fq 'config/airar_ed25519_public_key' "${repo_root}/scripts/xcode_build_airar_macos.sh" || fail 'Xcode build must default to tracked public key'
+/usr/bin/grep -Fq 'config/airar_ed25519_public_key' "${repo_root}/scripts/build_airar_macos_admin.sh" || fail 'CLI build must default to tracked public key'
 /usr/bin/grep -Fq 'return "com.airar.remote.admin".to_owned();' "${repo_root}/src/common.rs" || fail 'stable launchd full name is missing'
 /usr/bin/grep -Fq '"AIRAR Remote Admin".to_owned()' "${repo_root}/libs/hbb_common/src/config.rs" || fail 'legacy managed config location is not preserved'
 ! /usr/bin/grep -Eq 'com\.carriez\.\{\}|format!\("com\.carriez\.' "${repo_root}/src/platform/macos.rs" || fail 'display-name-derived launchd path remains in macos.rs'

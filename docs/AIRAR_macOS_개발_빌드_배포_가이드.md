@@ -241,8 +241,10 @@ git status
 git diff
 git add <변경한_파일>
 git commit -m "feat(macOS): 설명"
-git push origin airar/phase1-macos-admin
+git push airar airar/phase1-macos-admin
 ```
+
+이 프로젝트에서 `airar`는 AIRAR의 GitHub 포크이고, `origin`은 공식 RustDesk upstream입니다. 우리는 `origin`을 읽기 전용 기준 저장소로만 사용하며 **절대로 푸시하지 않습니다**. 추적 브랜치가 이미 설정되어 있다면 `git push`만 실행해도 되지만, 처음이거나 확신이 없을 때는 위의 `git push airar airar/phase1-macos-admin` 명령을 사용합니다.
 
 다음은 절대 Git에 올리지 않습니다.
 

@@ -388,6 +388,7 @@ pub fn uninstall_service(show_new_window: bool, sync: bool) -> bool {
         match std::process::Command::new("osascript")
             .arg("-e")
             .arg(script_body)
+            .arg(&get_active_username())
             .status()
         {
             Err(e) => {

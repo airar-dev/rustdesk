@@ -65,6 +65,7 @@ done
 
 derived_data="${repo_root}/flutter/build/airar-package-derived"
 if (( build_app )); then
+    "${repo_root}/scripts/prepare_airar_flutter_macos.sh"
     xcodebuild \
         -workspace "${repo_root}/flutter/macos/Runner.xcworkspace" \
         -scheme Runner \
@@ -95,6 +96,15 @@ info_plist="${app_path}/Contents/Info.plist"
 [[ "$(file -b "$service_executable")" == *arm64* ]] || fail 'embedded service is not arm64'
 [[ "$(plutil -extract CFBundleIdentifier raw -o - "$info_plist")" == "$bundle_id" ]] || fail 'bundle identifier changed unexpectedly'
 [[ "$(plutil -extract CFBundleName raw -o - "$info_plist")" == "$app_name" ]] || fail 'bundle name does not match AIRAR Remote'
+
+pubspec_version="$(/usr/bin/sed -n 's/^version:[[:space:]]*\([^[:space:]#]*\).*$/\1/p' "${repo_root}/flutter/pubspec.yaml" | /usr/bin/head -n 1)"
+[[ "$pubspec_version" =~ ^([^+]+)\+([0-9]+)$ ]] || fail "invalid Flutter version: ${pubspec_version:-missing}"
+expected_version="${BASH_REMATCH[1]}"
+expected_build_number="${BASH_REMATCH[2]}"
+actual_version="$(plutil -extract CFBundleShortVersionString raw -o - "$info_plist")"
+actual_build_number="$(plutil -extract CFBundleVersion raw -o - "$info_plist")"
+[[ "$actual_version" == "$expected_version" ]] || fail "app version ${actual_version} does not match pubspec ${expected_version}; refresh Flutter metadata and rebuild"
+[[ "$actual_build_number" == "$expected_build_number" ]] || fail "app build number ${actual_build_number} does not match pubspec ${expected_build_number}; refresh Flutter metadata and rebuild"
 
 codesign --verify --strict --verbose=2 "$service_executable"
 codesign --verify --deep --strict --verbose=2 "$app_path"
@@ -141,7 +151,7 @@ elif [[ "$app_authority" != Apple\ Development:* ]]; then
     fail "unsupported local app signature: ${app_authority}"
 fi
 
-version="$(plutil -extract CFBundleShortVersionString raw -o - "$info_plist")"
+version="$actual_version"
 [[ "$version" =~ ^[0-9A-Za-z][0-9A-Za-z.+-]*$ ]] || fail "unsafe package version: ${version}"
 
 work_dir="$(mktemp -d "${TMPDIR:-/tmp}/airar-pkg.XXXXXX")"
@@ -173,6 +183,7 @@ render_plist \
 render_plist \
     "${repo_root}/src/platform/privileges_scripts/agent.plist" \
     "${payload}/Library/LaunchAgents/${full_name}_server.plist"
+install -m 0755 "${repo_root}/packaging/macos/scripts/preinstall" "${package_scripts}/preinstall"
 install -m 0755 "${repo_root}/packaging/macos/scripts/postinstall" "${package_scripts}/postinstall"
 
 package_name="AIRAR-Remote-${version}-arm64.pkg"

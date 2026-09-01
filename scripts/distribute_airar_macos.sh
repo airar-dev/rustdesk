@@ -106,6 +106,8 @@ derived_data="${work_dir}/DerivedData"
 package_stage="${work_dir}/package"
 mkdir -p "$package_stage" "$output_dir"
 
+"${repo_root}/scripts/prepare_airar_flutter_macos.sh"
+
 printf '%s\n' 'Building AIRAR Remote with Developer ID Application signing...'
 xcodebuild \
     -workspace "${repo_root}/flutter/macos/Runner.xcworkspace" \

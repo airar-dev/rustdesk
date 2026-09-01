@@ -1,0 +1,34 @@
+#!/bin/sh
+
+set -eu
+
+daemon_label="com.airar.remote.admin_service"
+agent_label="com.airar.remote.admin_server"
+agent_plist="/Library/LaunchAgents/${agent_label}.plist"
+
+stop_agent_for_uid() {
+    uid="$1"
+    case "$uid" in
+        ''|*[!0-9]*) return ;;
+    esac
+    /bin/launchctl bootout "gui/${uid}/${agent_label}" >/dev/null 2>&1 || \
+        /bin/launchctl bootout "user/${uid}/${agent_label}" >/dev/null 2>&1 || true
+}
+
+for username in $(/usr/bin/who | /usr/bin/awk '{ print $1 }' | /usr/bin/sort -u); do
+    stop_agent_for_uid "$(/usr/bin/id -u "$username" 2>/dev/null || true)"
+done
+
+console_user=$(/usr/bin/stat -f '%Su' /dev/console 2>/dev/null || true)
+case "$console_user" in
+    ""|root|loginwindow|_mbsetupuser) ;;
+    *) stop_agent_for_uid "$(/usr/bin/id -u "$console_user" 2>/dev/null || true)" ;;
+esac
+
+/bin/launchctl unload -S LoginWindow "$agent_plist" >/dev/null 2>&1 || true
+/bin/launchctl bootout "user/0/${agent_label}" >/dev/null 2>&1 || true
+/bin/launchctl bootout "system/${agent_label}" >/dev/null 2>&1 || true
+/bin/launchctl bootout "system/${daemon_label}" >/dev/null 2>&1 || true
+/usr/bin/pkill -x 'AIRAR Remote' >/dev/null 2>&1 || true
+
+exit 0

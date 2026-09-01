@@ -26,6 +26,50 @@ bootout_legacy() {
     /bin/rm -f "$plist"
 }
 
+loginwindow_asid() {
+    root_user_info=$(/bin/launchctl print user/0 2>/dev/null || true)
+    root_login_asid=$(printf '%s\n' "$root_user_info" | \
+        /usr/bin/awk '/^[[:space:]]*asid = [0-9]+[[:space:]]*$/ { print $3; exit }')
+    case "$root_login_asid" in
+        ''|*[!0-9]*) return 1 ;;
+    esac
+    printf '%s\n' "$root_login_asid"
+}
+
+activate_loginwindow_agent() {
+    /bin/launchctl enable "user/0/${agent_label}" >/dev/null 2>&1 || true
+    /bin/launchctl enable "system/${agent_label}" >/dev/null 2>&1 || true
+    if ! /bin/launchctl load -w -S LoginWindow "$agent_plist" >/dev/null 2>&1 && \
+       ! /bin/launchctl load -w "$agent_plist" >/dev/null 2>&1; then
+        log "LoginWindow LaunchAgent will start when a LoginWindow session is available"
+        return 0
+    fi
+
+    root_login_asid=$(loginwindow_asid || true)
+    if [ -z "$root_login_asid" ]; then
+        log "LoginWindow LaunchAgent registered for the next LoginWindow session"
+        return 0
+    fi
+
+    /bin/launchctl kickstart -k "login/${root_login_asid}/${agent_label}" >/dev/null 2>&1 || \
+        /bin/launchctl kickstart -k "user/0/${agent_label}" >/dev/null 2>&1 || \
+        /bin/launchctl kickstart -k "system/${agent_label}" >/dev/null 2>&1 || true
+    if /bin/launchctl print "login/${root_login_asid}/${agent_label}" >/dev/null 2>&1 || \
+       /bin/launchctl print "user/0/${agent_label}" >/dev/null 2>&1 || \
+       /bin/launchctl print "system/${agent_label}" >/dev/null 2>&1; then
+        log "LoginWindow LaunchAgent activated"
+    else
+        log "LoginWindow LaunchAgent registered for the next LoginWindow session"
+    fi
+    return 0
+}
+
+agent_registered_for_uid() {
+    uid="$1"
+    /bin/launchctl print "gui/${uid}/${agent_label}" >/dev/null 2>&1 || \
+        /bin/launchctl print "user/${uid}/${agent_label}" >/dev/null 2>&1
+}
+
 if [ ! -x "${app}/Contents/MacOS/AIRAR Remote" ] || \
    [ ! -x "${app}/Contents/MacOS/service" ]; then
     log "installed application is incomplete"
@@ -38,9 +82,28 @@ fi
 
 console_user=$(/usr/bin/stat -f '%Su' /dev/console 2>/dev/null || true)
 console_uid=""
+agent_uids=""
+add_agent_uid() {
+    uid="$1"
+    case "$uid" in
+        ''|0|*[!0-9]*) return ;;
+    esac
+    case " ${agent_uids} " in
+        *" ${uid} "*) ;;
+        *) agent_uids="${agent_uids} ${uid}" ;;
+    esac
+}
+
+for username in $(/usr/bin/who | /usr/bin/awk '{ print $1 }' | /usr/bin/sort -u); do
+    add_agent_uid "$(/usr/bin/id -u "$username" 2>/dev/null || true)"
+done
+
 case "$console_user" in
     ""|root|loginwindow|_mbsetupuser) ;;
-    *) console_uid=$(/usr/bin/id -u "$console_user" 2>/dev/null || true) ;;
+    *)
+        console_uid=$(/usr/bin/id -u "$console_user" 2>/dev/null || true)
+        add_agent_uid "$console_uid"
+        ;;
 esac
 
 if [ -n "$console_uid" ]; then
@@ -60,6 +123,7 @@ fi
 
 /bin/launchctl bootout "system/${daemon_label}" >/dev/null 2>&1 || \
     /bin/launchctl unload -w "$daemon_plist" >/dev/null 2>&1 || true
+/bin/launchctl enable "system/${daemon_label}" >/dev/null 2>&1 || true
 if ! /bin/launchctl bootstrap system "$daemon_plist" >/dev/null 2>&1; then
     /bin/launchctl load -w "$daemon_plist"
 fi
@@ -69,29 +133,54 @@ if ! /bin/launchctl print "system/${daemon_label}" >/dev/null 2>&1; then
     exit 1
 fi
 
-if [ -n "$console_uid" ]; then
-    /bin/launchctl bootout "gui/${console_uid}/${agent_label}" >/dev/null 2>&1 || \
-        /bin/launchctl bootout "user/${console_uid}/${agent_label}" >/dev/null 2>&1 || true
-    if /bin/launchctl bootstrap "gui/${console_uid}" "$agent_plist" >/dev/null 2>&1 || \
-       /bin/launchctl bootstrap "user/${console_uid}" "$agent_plist" >/dev/null 2>&1; then
-        /bin/launchctl kickstart -k "gui/${console_uid}/${agent_label}" >/dev/null 2>&1 || \
-            /bin/launchctl kickstart -k "user/${console_uid}/${agent_label}" >/dev/null 2>&1 || true
-        log "LaunchAgent activated for ${console_user} (${console_uid})"
-    else
-        log "LaunchAgent will start at the next Aqua login"
-    fi
+activate_loginwindow_agent
+
+if [ -n "$agent_uids" ]; then
+    for uid in $agent_uids; do
+        /bin/launchctl bootout "gui/${uid}/${agent_label}" >/dev/null 2>&1 || \
+            /bin/launchctl bootout "user/${uid}/${agent_label}" >/dev/null 2>&1 || true
+        /bin/launchctl enable "gui/${uid}/${agent_label}" >/dev/null 2>&1 || true
+        /bin/launchctl enable "user/${uid}/${agent_label}" >/dev/null 2>&1 || true
+        if /bin/launchctl bootstrap "gui/${uid}" "$agent_plist" >/dev/null 2>&1 || \
+           /bin/launchctl bootstrap "user/${uid}" "$agent_plist" >/dev/null 2>&1 || \
+           agent_registered_for_uid "$uid"; then
+            if [ "$uid" = "$console_uid" ]; then
+                if ! /bin/launchctl kickstart -k "gui/${uid}/${agent_label}" >/dev/null 2>&1 && \
+                   ! /bin/launchctl kickstart -k "user/${uid}/${agent_label}" >/dev/null 2>&1; then
+                    log "current console LaunchAgent activation failed"
+                    exit 1
+                fi
+                if ! agent_registered_for_uid "$uid"; then
+                    log "current console LaunchAgent verification failed"
+                    exit 1
+                fi
+            else
+                /bin/launchctl kickstart -k "gui/${uid}/${agent_label}" >/dev/null 2>&1 || \
+                    /bin/launchctl kickstart -k "user/${uid}/${agent_label}" >/dev/null 2>&1 || true
+            fi
+            log "LaunchAgent activated for UID ${uid}"
+        else
+            if [ "$uid" = "$console_uid" ]; then
+                log "current console LaunchAgent registration failed"
+                exit 1
+            fi
+            log "LaunchAgent for UID ${uid} will start at the next Aqua login"
+        fi
+    done
 else
-    log "no Aqua console user; LaunchAgent will start at the next login"
+    log "no Aqua user sessions; LaunchAgent will start at the next login"
 fi
 
 bootout_legacy system "com.carriez.AIRAR Remote Admin_service" "/Library/LaunchDaemons/com.carriez.AIRAR Remote Admin_service.plist"
 bootout_legacy system "com.carriez.AIRAR Remote_service" "/Library/LaunchDaemons/com.carriez.AIRAR Remote_service.plist"
 bootout_legacy system "com.carriez.RustDesk_service" "/Library/LaunchDaemons/com.carriez.RustDesk_service.plist"
 
-if [ -n "$console_uid" ]; then
-    for legacy_label in "com.carriez.AIRAR Remote Admin_server" "com.carriez.AIRAR Remote_server" "com.carriez.RustDesk_server"; do
-        /bin/launchctl bootout "gui/${console_uid}/${legacy_label}" >/dev/null 2>&1 || \
-            /bin/launchctl bootout "user/${console_uid}/${legacy_label}" >/dev/null 2>&1 || true
+if [ -n "$agent_uids" ]; then
+    for uid in $agent_uids; do
+        for legacy_label in "com.carriez.AIRAR Remote Admin_server" "com.carriez.AIRAR Remote_server" "com.carriez.RustDesk_server"; do
+            /bin/launchctl bootout "gui/${uid}/${legacy_label}" >/dev/null 2>&1 || \
+                /bin/launchctl bootout "user/${uid}/${legacy_label}" >/dev/null 2>&1 || true
+        done
     done
 fi
 /bin/rm -f \

@@ -24,6 +24,9 @@ if [[ -n "$console_uid" ]]; then
     /bin/launchctl bootout "gui/${console_uid}/${agent_label}" >/dev/null 2>&1 || \
         /bin/launchctl bootout "user/${console_uid}/${agent_label}" >/dev/null 2>&1 || true
 fi
+/bin/launchctl unload -w -S LoginWindow "$agent_plist" >/dev/null 2>&1 || true
+/bin/launchctl bootout "user/0/${agent_label}" >/dev/null 2>&1 || true
+/bin/launchctl bootout "system/${agent_label}" >/dev/null 2>&1 || true
 /bin/rm -f "$daemon_plist" "$agent_plist"
 /bin/rm -rf '/Applications/AIRAR Remote.app'
 

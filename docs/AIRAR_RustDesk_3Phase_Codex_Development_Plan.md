@@ -1647,3 +1647,22 @@ AIRAR Remote Agent.exe
                     │
              Remote Support
 ```
+
+```
+AIRAR Remote Desktop
+│
+├─ 내 ID 표시
+├─ 상대 ID 입력
+├─ Connect
+├─ 무인접속 비밀번호
+│
+├─ AIRAR ID Server 고정
+├─ AIRAR Relay Server 고정
+├─ Public Key 내장
+│
+├─ 공식 RustDesk 서버 관련 UI 제거
+├─ 서버 주소 변경 불가
+├─ Key 변경 불가
+├─ 불필요한 설정 메뉴 제거
+└─ AIRAR 로고/브랜딩
+```

@@ -288,4 +288,4 @@ export AIRAR_NOTARY_PROFILE="AIRAR_NOTARY_PROFILE"
 ## 관련 문서
 
 - [Xcode 개발 및 패키지·공증의 세부 기술 문서](airar-xcode-macos-development.md)
-- [AIRAR 3단계 개발 계획](../AIRAR_RustDesk_3Phase_Codex_Development_Plan.md)
+- [AIRAR 3단계 개발 계획](AIRAR_RustDesk_3Phase_Codex_Development_Plan.md)

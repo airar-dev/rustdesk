@@ -94,8 +94,10 @@ installer_team_id="$(openssl x509 -noout -subject -nameopt RFC2253 <<< "$install
 
 work_dir="$(mktemp -d "${TMPDIR:-/tmp}/airar-distribution.XXXXXX")"
 publish_temp=""
+publish_temp_dir=""
 cleanup() {
     [[ -z "$publish_temp" ]] || /bin/rm -f "$publish_temp"
+    [[ -z "$publish_temp_dir" ]] || /bin/rm -rf "$publish_temp_dir"
     /bin/rm -rf "$work_dir"
 }
 trap cleanup EXIT INT TERM
@@ -114,14 +116,34 @@ xcodebuild \
     CODE_SIGNING_ALLOWED=YES \
     CODE_SIGN_STYLE=Manual \
     "CODE_SIGN_IDENTITY=${application_identity}" \
-    "CODE_SIGN_IDENTITY[sdk=macosx*]=${application_identity}" \
     "DEVELOPMENT_TEAM=${team_id}" \
     CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
-    OTHER_CODE_SIGN_FLAGS=--timestamp \
+    "OTHER_CODE_SIGN_FLAGS=--timestamp --options runtime" \
     build
 
 app_path="${derived_data}/Build/Products/Release/AIRAR Remote.app"
 [[ -d "$app_path" ]] || fail "distribution app was not produced: ${app_path}"
+
+resign_args=(
+    --force
+    --options runtime
+    --timestamp
+    --preserve-metadata=identifier,entitlements
+    --sign "$application_identity"
+)
+while IFS= read -r -d '' target; do
+    if [[ "$(file -b "$target")" == *Mach-O* ]]; then
+        codesign "${resign_args[@]}" "$target"
+    fi
+done < <(/usr/bin/find "${app_path}/Contents" -type f -print0)
+while IFS= read -r -d '' target; do
+    codesign "${resign_args[@]}" "$target"
+done < <(/usr/bin/find "${app_path}/Contents" -depth -type d \( \
+    -name '*.app' -o -name '*.appex' -o -name '*.bundle' -o \
+    -name '*.framework' -o -name '*.plugin' -o -name '*.xpc' \
+\) -print0)
+codesign "${resign_args[@]}" "$app_path"
+codesign --verify --deep --strict --verbose=2 "$app_path"
 
 "${repo_root}/scripts/package_airar_macos.sh" \
     --app "$app_path" \
@@ -156,12 +178,15 @@ pkgutil --check-signature "$candidate_package"
 spctl --assess --verbose=4 --type install "$candidate_package"
 "${repo_root}/scripts/test_airar_macos_package.sh" --distribution "$candidate_package"
 
-publish_temp="$(mktemp "${output_dir}/.AIRAR-Remote-${version}-distribution.XXXXXX")"
+publish_temp_dir="$(mktemp -d "${output_dir}/.airar-publish.XXXXXX")"
+publish_temp="${publish_temp_dir}/AIRAR-Remote-${version}-arm64-distribution.pkg"
 /bin/cp "$candidate_package" "$publish_temp"
 xcrun stapler validate "$publish_temp"
 pkgutil --check-signature "$publish_temp"
 spctl --assess --verbose=4 --type install "$publish_temp"
 /bin/mv -f "$publish_temp" "$final_package"
 publish_temp=""
+/bin/rmdir "$publish_temp_dir"
+publish_temp_dir=""
 
 printf 'AIRAR notarized distribution package ready: %s\n' "$final_package"

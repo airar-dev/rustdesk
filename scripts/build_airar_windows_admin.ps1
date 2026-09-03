@@ -34,8 +34,8 @@
 
 .PARAMETER SkipPortablePack
     Skip the libs\portable packaging step and stop at the runnable Release\ folder
-    (default: off — the full run emits AIRAR-Remote-Admin-Setup-x64.exe under
-    libs\portable\). Pass -SkipPortablePack for a faster app-folder-only build.
+    (default: off — the full run emits AIRAR-Remote-Admin-Setup-x64.exe at the
+    repo root). Pass -SkipPortablePack for a faster app-folder-only build.
 #>
 [CmdletBinding()]
 param(

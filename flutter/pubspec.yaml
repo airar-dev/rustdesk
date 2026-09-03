@@ -134,6 +134,7 @@ flutter_icons:
   android: true
   ios: true
   windows:
+    image_path: "../res/mac-icon.png"
     generate: true
   macos:
     image_path: "../res/mac-icon.png"

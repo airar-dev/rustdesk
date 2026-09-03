@@ -84,6 +84,10 @@ if ($frb -notmatch [regex]::Escape($FRB_VERSION)) {
 }
 Info "flutter_rust_bridge_codegen: $(& flutter_rust_bridge_codegen --version)"
 
+# ---- Python deps for the libs\portable packer -----------------------
+& python -c "import brotli" 2>$null
+if ($LASTEXITCODE -ne 0) { Info 'Installing python brotli (libs\portable packer).'; & pip3 install brotli }
+
 # ---- Flutter 3.24.5 ---------------------------------------------------
 $flutterDir = Join-Path $BuildDeps 'flutter'
 if (-not (Test-Path (Join-Path $flutterDir 'bin\flutter.bat'))) {

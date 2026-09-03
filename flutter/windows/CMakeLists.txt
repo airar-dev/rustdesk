@@ -4,6 +4,9 @@ project(rustdesk LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
+# NOTE: this is also the CMake target name, so it must stay a bare identifier
+# (no spaces). AIRAR managed Admin builds rename the produced rustdesk.exe to
+# "AIRAR Remote.exe" in build.py after `flutter build windows`.
 set(BINARY_NAME "rustdesk")
 
 # Explicitly opt into modern CMake behaviors to avoid warnings with recent

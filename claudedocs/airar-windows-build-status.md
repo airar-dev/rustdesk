@@ -97,6 +97,37 @@ Not yet done (build-time, handled by `build_airar_windows_admin.ps1`):
   `opus/opus_multistream.h` / `libavcodec`. Fix: re-assert `VCPKG_ROOT` (+ `VCPKG_INSTALLED_ROOT`,
   `VCPKG_DEFAULT_TRIPLET=x64-windows-static`) **after** the vcvars import. Done in the build script.
 
+## Windows branding (§35/36) — in progress
+
+Most of §11–14 (login/account/cloud/updater/official-link UI) is **already off** in a
+managed build: `is_custom_client()` returns `get_app_name() != "RustDesk"`, which is
+true when `APP_NAME == "AIRAR Remote"`. `check_software_update()` early-returns on it;
+`src/platform/windows.rs` install/service/registry/tray paths are all `get_app_name()`-driven.
+
+Naming model: `APP_NAME` = **"AIRAR Remote"** (display, window title, install dir, service,
+Start Menu, uninstall) vs `config_app_name()` = **"AIRAR Remote Admin"** (config file/dir
+only — see hbb_common `refactor(airar): preserve config across app rename`).
+
+Changes made:
+- `flutter/windows/runner/Runner.rc` — version info gated by `AIRAR_ADMIN_BUILD` (CompanyName
+  AIRAR, ProductName/FileDescription "AIRAR Remote Admin", OriginalFilename "AIRAR Remote.exe",
+  AGPL-3.0 attribution kept). Define injected from `flutter/windows/runner/CMakeLists.txt`
+  when `$ENV{AIRAR_ROLE}==admin`.
+- Icons regenerated from `res/mac-icon.png` (AIRAR art) via Pillow:
+  `flutter/windows/runner/resources/app_icon.ico`, `flutter/assets/icon.ico` (new),
+  `res/icon.ico`, `res/tray-icon.ico`. `flutter_icons: windows: image_path` also points at it.
+- exe rename: `flutter build windows` still emits `rustdesk.exe` (CMake target name can't
+  contain a space); `build.py` renames it to `AIRAR Remote.exe` for managed builds
+  (`WIN_APP_NAME`), matching `get_app_name()` and the `--install` copy target.
+- `src/platform/windows.rs` — `"RustDesk Output"` MessageBox caption → `{get_app_name()} Output`.
+- `libs/portable/build.rs` — installer exe version info branded when `AIRAR_ROLE==admin`.
+- `build.py` — managed installer artifact named `AIRAR-Remote-Admin-Setup-x64.exe`.
+- `scripts/build_airar_windows_admin.ps1` — default now builds the installer
+  (`-SkipPortablePack` for app-folder only); artifact checks updated for the new names.
+
+Left as internal/intentional (per `docs/airar-branding-audit.md`): `ProgramData\RustDesk`
+staging dir, `%TEMP%\rustdesk` extraction prefix, protocol/plugin/IPC identifiers.
+
 ## Open risks / follow-ups
 
 1. **Flutter 3.24.5 + VS 2026 CMake generator** — 3.24 predates VS 18; if `flutter build windows`

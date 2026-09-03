@@ -28,14 +28,15 @@
     config\airar_ed25519_public_key. Overridable with AIRAR_PUBLIC_KEY_FILE.
 
 .PARAMETER SkipPortablePack
-    Skip the libs\portable installer packaging step (default: on). The first
-    milestone is a runnable Release\ folder; packaging/branding is a follow-up.
+    Skip the libs\portable packaging step and stop at the runnable Release\ folder
+    (default: off — the full run emits AIRAR-Remote-Admin-Setup-x64.exe under
+    libs\portable\). Pass -SkipPortablePack for a faster app-folder-only build.
 #>
 [CmdletBinding()]
 param(
     [switch]$Unmanaged,
     [string]$PublicKeyFile,
-    [bool]$SkipPortablePack = $true
+    [switch]$SkipPortablePack
 )
 
 # 'Continue', not 'Stop': native tools (git, flutter, cargo) write progress/among warnings
@@ -193,13 +194,32 @@ if ($LASTEXITCODE -ne 0) { Fail 'flutter_rust_bridge_codegen failed' }
 
 # ---- build --------------------------------------------------------------
 $buildArgs = @('--flutter', '--hwcodec', '--vram')
-if ($SkipPortablePack) { $buildArgs += '--portable'; $buildArgs += '--skip-portable-pack' }
+# --skip-portable-pack stops after the app folder; without it build.py runs the
+# libs/portable packer to emit the single-file installer. (--portable is a
+# no-op on the flutter path.)
+if ($SkipPortablePack) { $buildArgs += '--skip-portable-pack' }
 Info "python build.py $($buildArgs -join ' ')"
 & python .\build.py @buildArgs
 if ($LASTEXITCODE -ne 0) { Fail "build.py exited $LASTEXITCODE" }
 
 $outDir = Join-Path $RepoRoot 'flutter\build\windows\x64\runner\Release'
-$exe = Join-Path $outDir 'rustdesk.exe'
-if (-not (Test-Path $exe)) { $exe = Join-Path $outDir 'RustDesk.exe' }
-if (-not (Test-Path $exe)) { Fail "build finished without an exe under $outDir" }
-Info "AIRAR Remote Admin (Windows x64) built: $exe"
+# managed builds ship "AIRAR Remote.exe"; unmanaged keep "rustdesk.exe"
+$exe = @('AIRAR Remote.exe', 'rustdesk.exe', 'RustDesk.exe') |
+    ForEach-Object { Join-Path $outDir $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $exe) { Fail "build finished without an exe under $outDir" }
+Info "app folder: $outDir"
+Info "app executable: $exe"
+if (-not $SkipPortablePack) {
+    # build.py writes the single-file installer to the repo root.
+    $installer = if ($Unmanaged) {
+        Get-ChildItem "$RepoRoot\rustdesk-*-install.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+    } else {
+        Join-Path $RepoRoot 'AIRAR-Remote-Admin-Setup-x64.exe'
+    }
+    if ($installer -and (Test-Path $installer)) {
+        $sz = [math]::Round((Get-Item $installer).Length / 1MB, 1)
+        Info "installer: $installer ($sz MB)"
+    } else {
+        Fail "portable pack requested but installer not found at repo root"
+    }
+}

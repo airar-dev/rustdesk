@@ -56,6 +56,15 @@ def system2(cmd):
         sys.exit(-1)
 
 
+def run_py(args):
+    """Run a subprocess from an argv list (no shell), so paths with spaces and
+    the chosen interpreter survive intact on Windows."""
+    result = subprocess.run(args)
+    if result.returncode != 0:
+        sys.stderr.write(f"Error occurred when executing: `{args}`. Exiting.\n")
+        sys.exit(-1)
+
+
 def macos_codesign_identity():
     """Return the optional AIRAR signing identity without accepting CLI syntax."""
     identity = os.environ.get('AIRAR_CODESIGN_IDENTITY', '')
@@ -950,6 +959,13 @@ def build_flutter_arch_manjaro(version, features):
     system2('HBB=`pwd`/.. FLUTTER=1 makepkg -f')
 
 
+# AIRAR managed Admin builds rename the Windows binary to match get_app_name()
+# ("AIRAR Remote"), mirroring flutter/windows/CMakeLists.txt BINARY_NAME and the
+# macOS "AIRAR Remote.app" bundle. Non-managed builds keep the upstream name.
+AIRAR_ADMIN = os.environ.get('AIRAR_ROLE') == 'admin'
+WIN_APP_NAME = 'AIRAR Remote' if AIRAR_ADMIN else 'rustdesk'
+
+
 def build_flutter_windows(version, features, skip_portable_pack):
     if not skip_cargo:
         system2(f'cargo build --locked --features {features} --lib --release')
@@ -961,12 +977,25 @@ def build_flutter_windows(version, features, skip_portable_pack):
     os.chdir('..')
     shutil.copy2('target/release/deps/dylib_virtual_display.dll',
                  flutter_build_dir_2)
+    # flutter build always emits rustdesk.exe (CMake target name); rename it to
+    # match get_app_name() for the managed Admin build.
+    if WIN_APP_NAME != 'rustdesk':
+        src_exe = os.path.join(flutter_build_dir_2, 'rustdesk.exe')
+        dst_exe = os.path.join(flutter_build_dir_2, f'{WIN_APP_NAME}.exe')
+        if os.path.exists(src_exe):
+            if os.path.exists(dst_exe):
+                os.remove(dst_exe)
+            os.rename(src_exe, dst_exe)
     if skip_portable_pack:
         return
     os.chdir('libs/portable')
-    system2('pip3 install -r requirements.txt')
-    system2(
-        f'python3 ./generate.py -f ../../{flutter_build_dir_2} -o . -e ../../{flutter_build_dir_2}/rustdesk.exe')
+    # Use the interpreter running build.py (not a stray `python3` on PATH, e.g. the
+    # Microsoft Store shim) so `pip` and `generate.py` share one environment.
+    run_py([sys.executable, '-m', 'pip', 'install', '-r', 'requirements.txt'])
+    run_py([sys.executable, './generate.py',
+            '-f', f'../../{flutter_build_dir_2}',
+            '-o', '.',
+            '-e', f'../../{flutter_build_dir_2}/{WIN_APP_NAME}.exe'])
     os.chdir('../..')
     if os.path.exists('./rustdesk_portable.exe'):
         os.replace('./target/release/rustdesk-portable-packer.exe',
@@ -976,9 +1005,11 @@ def build_flutter_windows(version, features, skip_portable_pack):
                   './rustdesk_portable.exe')
     print(
         f'output location: {os.path.abspath(os.curdir)}/rustdesk_portable.exe')
-    os.rename('./rustdesk_portable.exe', f'./rustdesk-{version}-install.exe')
+    installer = ('AIRAR-Remote-Admin-Setup-x64.exe' if AIRAR_ADMIN
+                 else f'rustdesk-{version}-install.exe')
+    os.rename('./rustdesk_portable.exe', f'./{installer}')
     print(
-        f'output location: {os.path.abspath(os.curdir)}/rustdesk-{version}-install.exe')
+        f'output location: {os.path.abspath(os.curdir)}/{installer}')
 
 
 def main():

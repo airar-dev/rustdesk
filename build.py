@@ -982,6 +982,10 @@ def build_flutter_windows(version, features, skip_portable_pack):
     if WIN_APP_NAME != 'rustdesk':
         src_exe = os.path.join(flutter_build_dir_2, 'rustdesk.exe')
         dst_exe = os.path.join(flutter_build_dir_2, f'{WIN_APP_NAME}.exe')
+        # drop any exe left by an earlier build with a different name
+        for stale in glob.glob(os.path.join(flutter_build_dir_2, '*.exe')):
+            if os.path.basename(stale) not in ('rustdesk.exe', f'{WIN_APP_NAME}.exe'):
+                os.remove(stale)
         if os.path.exists(src_exe):
             if os.path.exists(dst_exe):
                 os.remove(dst_exe)

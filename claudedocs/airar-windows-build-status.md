@@ -172,6 +172,28 @@ real install/uninstall must be tested in a clean VM.
 both portable builds on one machine would clobber that dir. Left unbranded for now (matches
 `docs/airar-branding-audit.md`'s "internal identifier" stance) but worth revisiting.
 
+## White screen on the target PC (2026-09-03)
+
+Running the setup on a remote PC showed a blank white window. `flutter_windows.dll`
+(the rustdesk custom engine) imports `OPENGL32.dll` + `d3d9.dll`; over RDP those resolve
+to Microsoft's software OpenGL 1.1, and on GPU-driver-less VMs there is no GL/D3D9 at
+all → Flutter renders nothing. Not a missing dependency; the runner exe static-links the
+CRT and imports only kernel32/user32/shell32/ole32. `allow-always-software-render`
+(`LIBGL_ALWAYS_SOFTWARE=1`) is Linux-only in `core_main.rs` — no Windows fallback.
+
+Workarounds for a headless/remote target:
+- **`AIRAR-Remote-Admin-Setup-x64.exe --silent-install`** — no GUI, one UAC prompt, a
+  toast, installs to `C:\Program Files\AIRAR-Remote\` and registers the `AIRAR-Remote`
+  service. (`core_main.rs:266` → `platform::install_me(.., silent=true)`.) The AIRAR
+  session itself captures the desktop, not the app's GL surface, so remote control works
+  after install even where the local GUI won't render.
+- else: update the GPU driver, or run on the physical console.
+Standard prereq regardless: Microsoft Visual C++ Redistributable 2015–2022 x64.
+
+Cleanup done: `build.py` now removes any earlier differently-named exe from the Release
+dir before packing (the shipped `…-Setup-x64.exe` from 14:31 still bundles a stale
+`AIRAR Remote.exe`; a rebuild drops it).
+
 ## Open risks / follow-ups
 
 1. **Flutter 3.24.5 + VS 2026 CMake generator** — 3.24 predates VS 18; if `flutter build windows`

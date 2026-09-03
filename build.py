@@ -959,11 +959,11 @@ def build_flutter_arch_manjaro(version, features):
     system2('HBB=`pwd`/.. FLUTTER=1 makepkg -f')
 
 
-# AIRAR managed Admin builds rename the Windows binary to match get_app_name()
-# ("AIRAR Remote"), mirroring flutter/windows/CMakeLists.txt BINARY_NAME and the
-# macOS "AIRAR Remote.app" bundle. Non-managed builds keep the upstream name.
+# AIRAR managed Admin builds rename the Windows binary to match get_app_name(),
+# which is "AIRAR-Remote" on Windows (hyphen: the install machinery requires
+# [a-zA-Z0-9-]+). Non-managed builds keep the upstream name.
 AIRAR_ADMIN = os.environ.get('AIRAR_ROLE') == 'admin'
-WIN_APP_NAME = 'AIRAR Remote' if AIRAR_ADMIN else 'rustdesk'
+WIN_APP_NAME = 'AIRAR-Remote' if AIRAR_ADMIN else 'rustdesk'
 
 
 def build_flutter_windows(version, features, skip_portable_pack):

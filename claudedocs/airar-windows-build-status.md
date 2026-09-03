@@ -104,9 +104,20 @@ managed build: `is_custom_client()` returns `get_app_name() != "RustDesk"`, whic
 true when `APP_NAME == "AIRAR Remote"`. `check_software_update()` early-returns on it;
 `src/platform/windows.rs` install/service/registry/tray paths are all `get_app_name()`-driven.
 
-Naming model: `APP_NAME` = **"AIRAR Remote"** (display, window title, install dir, service,
-Start Menu, uninstall) vs `config_app_name()` = **"AIRAR Remote Admin"** (config file/dir
-only — see hbb_common `refactor(airar): preserve config across app rename`).
+Naming model:
+- `APP_NAME` = **"AIRAR-Remote"** on Windows (hyphen), **"AIRAR Remote"** on macOS.
+  Windows needs `[a-zA-Z0-9-]+` — `validate_install_app_name()` (upstream #15634) bails
+  the elevated install/uninstall/update scripts on any space/underscore/dot. Drives the
+  window title, `C:\Program Files\AIRAR-Remote\`, the service name, the registry
+  uninstall key, Start Menu / shortcut names, and the tray mutex.
+- `config_app_name()` = **"AIRAR Remote Admin"** everywhere (config file/dir only, not a
+  cmd.exe path — see hbb_common `refactor(airar): preserve config across app rename`).
+- build output exe + Runner.rc `OriginalFilename` = **AIRAR-Remote.exe**; installer stays
+  `AIRAR-Remote-Admin-Setup-x64.exe`.
+
+**Why the earlier managed build's "수락하고 설치" did nothing:** app name was "AIRAR Remote"
+(space) → `run_cmds()` → `validate_install_app_name()` → immediate `bail!`, surfaced only
+as a DEBUG line in `%APPDATA%\AIRAR Remote Admin\log\install\`. Fixed by the hyphen.
 
 Changes made:
 - `flutter/windows/runner/Runner.rc` — version info gated by `AIRAR_ADMIN_BUILD` (CompanyName

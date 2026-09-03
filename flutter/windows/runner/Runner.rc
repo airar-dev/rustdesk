@@ -95,7 +95,7 @@ BEGIN
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "airar_remote_admin" "\0"
             VALUE "LegalCopyright", "Copyright © 2026 AIRAR. Based on RustDesk, licensed under AGPL-3.0." "\0"
-            VALUE "OriginalFilename", "AIRAR Remote.exe" "\0"
+            VALUE "OriginalFilename", "AIRAR-Remote.exe" "\0"
             VALUE "ProductName", "AIRAR Remote Admin" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
 #else

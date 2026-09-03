@@ -208,8 +208,8 @@ Info "python build.py $($buildArgs -join ' ')"
 if ($LASTEXITCODE -ne 0) { Fail "build.py exited $LASTEXITCODE" }
 
 $outDir = Join-Path $RepoRoot 'flutter\build\windows\x64\runner\Release'
-# managed builds ship "AIRAR Remote.exe"; unmanaged keep "rustdesk.exe"
-$exe = @('AIRAR Remote.exe', 'rustdesk.exe', 'RustDesk.exe') |
+# managed builds ship "AIRAR-Remote.exe"; unmanaged keep "rustdesk.exe"
+$exe = @('AIRAR-Remote.exe', 'rustdesk.exe', 'RustDesk.exe') |
     ForEach-Object { Join-Path $outDir $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $exe) { Fail "build finished without an exe under $outDir" }
 Info "app folder: $outDir"

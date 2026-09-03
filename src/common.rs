@@ -1037,7 +1037,17 @@ pub fn get_full_name() -> String {
 }
 
 pub fn is_setup(name: &str) -> bool {
-    !config::is_disable_installation() && name.to_lowercase().ends_with("install.exe")
+    !config::is_disable_installation() && has_setup_exe_suffix(name)
+}
+
+// A double-clicked packer/installer exe enters install mode when its file name
+// matches one of these suffixes. Keep in sync with libs/portable/src/main.rs.
+pub fn has_setup_exe_suffix(name: &str) -> bool {
+    let name = name.to_lowercase();
+    name.ends_with("install.exe")
+        || name.ends_with("setup.exe")
+        || name.ends_with("setup-x64.exe")
+        || name.ends_with("setup-arm64.exe")
 }
 
 pub fn get_custom_rendezvous_server(custom: String) -> String {
@@ -2773,6 +2783,22 @@ mod tests {
         time::{interval, interval_at, sleep, Duration, Instant, Interval},
     };
     use std::collections::HashSet;
+
+    #[test]
+    fn setup_exe_suffix_matches_packer_and_installer_names() {
+        for name in [
+            "rustdesk-1.4.9-install.exe",
+            "AIRAR-Remote-Admin-Setup-x64.exe",
+            "airar-remote-admin-setup-arm64.exe",
+            "Setup.exe",
+            r"C:\Users\x\Downloads\Foo-Setup-x64.exe",
+        ] {
+            assert!(has_setup_exe_suffix(name), "{name}");
+        }
+        for name in ["AIRAR Remote.exe", "rustdesk.exe", "installer.exe", "setupx.exe"] {
+            assert!(!has_setup_exe_suffix(name), "{name}");
+        }
+    }
 
     #[inline]
     fn get_timestamp_secs() -> u128 {

@@ -128,6 +128,15 @@ Changes made:
 Left as internal/intentional (per `docs/airar-branding-audit.md`): `ProgramData\RustDesk`
 staging dir, `%TEMP%\rustdesk` extraction prefix, protocol/plugin/IPC identifiers.
 
+The single-file `AIRAR-Remote-Admin-Setup-x64.exe` is RustDesk's **portable self-launcher**,
+not an MSI/Inno wizard: double-click → extracts to `%LOCALAPPDATA%\rustdesk\` → runs
+`AIRAR Remote.exe`. It auto-enters **install mode** (Program Files, service, Start Menu,
+uninstall entry) only when the packer file name matches a setup suffix. Upstream keys on
+`install.exe`; `has_setup_exe_suffix()` (in `src/common.rs` + `libs/portable/src/main.rs`,
+kept in sync) now also matches `setup.exe` / `setup-x64.exe` / `setup-arm64.exe` so the
+`…-Setup-x64.exe` name works. Without an install, the extracted app also offers an
+in-app **Install** card (`isDisableInstallation()` is false for managed builds).
+
 **Verified:** the unpacked app folder and the installer *artifact* (its own PE version
 resource, icon, launch, window title, endpoint isolation, no service from a plain launch).
 **NOT verified:** running `AIRAR-Remote-Admin-Setup-x64.exe` end to end, and `--install` —

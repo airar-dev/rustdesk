@@ -1007,7 +1007,7 @@ def build_flutter_windows(version, features, skip_portable_pack):
         f'output location: {os.path.abspath(os.curdir)}/rustdesk_portable.exe')
     installer = ('AIRAR-Remote-Admin-Setup-x64.exe' if AIRAR_ADMIN
                  else f'rustdesk-{version}-install.exe')
-    os.rename('./rustdesk_portable.exe', f'./{installer}')
+    os.replace('./rustdesk_portable.exe', f'./{installer}')
     print(
         f'output location: {os.path.abspath(os.curdir)}/{installer}')
 

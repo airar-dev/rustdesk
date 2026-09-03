@@ -98,6 +98,17 @@ fn setup(
     Some(dir.join(&reader.exe))
 }
 
+// A double-clicked packer exe enters install mode when its file name matches one
+// of these suffixes. Keep in sync with `is_setup` / `has_setup_exe_suffix` in
+// src/common.rs.
+fn has_setup_exe_suffix(exe: &str) -> bool {
+    let exe = exe.to_lowercase();
+    exe.ends_with("install.exe")
+        || exe.ends_with("setup.exe")
+        || exe.ends_with("setup-x64.exe")
+        || exe.ends_with("setup-arm64.exe")
+}
+
 fn use_null_stdio() -> bool {
     #[cfg(windows)]
     {
@@ -186,7 +197,7 @@ fn main() {
         }
         i += 1;
     }
-    let click_setup = args.is_empty() && arg_exe.to_lowercase().ends_with("install.exe");
+    let click_setup = args.is_empty() && has_setup_exe_suffix(&arg_exe);
     #[cfg(windows)]
     let quick_support = args.is_empty() && win::is_quick_support_exe(&arg_exe);
     #[cfg(not(windows))]

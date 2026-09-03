@@ -149,6 +149,18 @@ Note: `Runner.rc` branding is selected by `$ENV{AIRAR_ROLE}` at **CMake configur
 A stale CMake cache + a changed `AIRAR_ROLE` would silently mismatch; `build.py`/the build
 script always set the env first, so this only bites manual `flutter build windows` runs.
 
+**Setup-mode trigger fixed (2026-09-03):** double-clicking `AIRAR-Remote-Admin-Setup-x64.exe`
+now extracts to `%LOCALAPPDATA%\rustdesk\` and runs `AIRAR Remote.exe --install`. Verified
+the extraction (branded `librustdesk.dll`, `AIRAR Remote.exe` present); the running
+`--install` UI itself was **not** verified end to end — this dev box already has a
+separate upstream RustDesk installed (`C:\Program Files\RustDesk`, service Running), so a
+real install/uninstall must be tested in a clean VM.
+
+**Latent:** `libs/portable/src/main.rs` `APP_PREFIX = "rustdesk"` → the packer extracts to
+`%LOCALAPPDATA%\rustdesk\`, the same dir upstream RustDesk's portable build uses. Running
+both portable builds on one machine would clobber that dir. Left unbranded for now (matches
+`docs/airar-branding-audit.md`'s "internal identifier" stance) but worth revisiting.
+
 ## Open risks / follow-ups
 
 1. **Flutter 3.24.5 + VS 2026 CMake generator** — 3.24 predates VS 18; if `flutter build windows`

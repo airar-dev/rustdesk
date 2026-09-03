@@ -128,6 +128,18 @@ Changes made:
 Left as internal/intentional (per `docs/airar-branding-audit.md`): `ProgramData\RustDesk`
 staging dir, `%TEMP%\rustdesk` extraction prefix, protocol/plugin/IPC identifiers.
 
+**Verified:** the unpacked app folder and the installer *artifact* (its own PE version
+resource, icon, launch, window title, endpoint isolation, no service from a plain launch).
+**NOT verified:** running `AIRAR-Remote-Admin-Setup-x64.exe` end to end, and `--install` —
+which is where §36's install-time names land (`Program Files\AIRAR Remote\`, service name,
+Start Menu entry, uninstall display name). Those are all `get_app_name()`-driven so expected
+to be correct, but untested; the Windows uninstall path has no AIRAR helper script yet, so
+test `--install` in a VM/snapshot.
+
+Note: `Runner.rc` branding is selected by `$ENV{AIRAR_ROLE}` at **CMake configure** time.
+A stale CMake cache + a changed `AIRAR_ROLE` would silently mismatch; `build.py`/the build
+script always set the env first, so this only bites manual `flutter build windows` runs.
+
 ## Open risks / follow-ups
 
 1. **Flutter 3.24.5 + VS 2026 CMake generator** — 3.24 predates VS 18; if `flutter build windows`

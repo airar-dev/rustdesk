@@ -9,6 +9,11 @@
     `build-for-windows-flutter` x64 job and drives build.py with the AIRAR
     managed ID/relay/key baked in as compile-time environment variables.
 
+    Note: flutter/windows/runner/Runner.rc branding is selected from $env:AIRAR_ROLE
+    at CMake *configure* time. This script always sets the env before build.py, so
+    it is consistent here; a manual `flutter build windows` against a stale CMake
+    cache with a different AIRAR_ROLE can silently mismatch the exe version info.
+
     Toolchain is expected under <repo>\.build-deps (see scripts\setup_airar_windows_dev.ps1):
       .build-deps\flutter            Flutter 3.24.5 SDK
       .build-deps\nasm-2.16.03       NASM 2.16.03

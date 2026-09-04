@@ -17,6 +17,7 @@ __pycache__
 src/version.rs
 *dmg
 *exe
+*.msi
 *tgz
 cert.pfx
 *.bak

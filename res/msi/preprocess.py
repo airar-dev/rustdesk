@@ -89,6 +89,12 @@ def make_parser():
         default="Purslane Tech Pte. Ltd.",
         help="The app manufacturer.",
     )
+    parser.add_argument(
+        "--support-url",
+        type=str,
+        default="",
+        help="Override the ARP Contact / HelpLink / ReadMe URLs (custom clients).",
+    )
     return parser
 
 
@@ -454,6 +460,11 @@ if __name__ == "__main__":
 
     app_name = args.app_name
     dist_dir = Path(sys.argv[0]).parent.joinpath(args.dist_dir).resolve()
+
+    if args.support_url:
+        for k in ("Contact", "HelpLink", "ReadMe"):
+            if k in g_arpsystemcomponent:
+                g_arpsystemcomponent[k]["v"] = args.support_url
 
     if not prepare_resources():
         sys.exit(-1)

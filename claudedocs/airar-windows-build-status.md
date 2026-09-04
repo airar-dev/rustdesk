@@ -97,6 +97,27 @@ Not yet done (build-time, handled by `build_airar_windows_admin.ps1`):
   `opus/opus_multistream.h` / `libavcodec`. Fix: re-assert `VCPKG_ROOT` (+ `VCPKG_INSTALLED_ROOT`,
   `VCPKG_DEFAULT_TRIPLET=x64-windows-static`) **after** the vcvars import. Done in the build script.
 
+## MSI installer (2026-09-04)
+
+`scripts/build_airar_windows_msi.ps1` wraps RustDesk's `res/msi` (WiX v4). `preprocess.py`
+templates the WiX/CustomActions **git-tracked** sources in place for the AIRAR app name
++ manufacturer, so the script snapshots `git status -- res/msi`, builds, then
+`git checkout -- res/msi`. `nuget restore` pulls WiX v4.0.5; `msbuild msi.sln` builds the
+CustomActions C++ DLL (v143) + the WiX package. Tooling was all already present: .NET SDK
+10, NuGet 6.13, MSBuild from VS 2022.
+
+Output: `AIRAR-Remote-Admin-x64.msi` (~23 MB) at repo root. Verified via the Windows
+Installer COM API: ProductName `AIRAR-Remote`, Manufacturer `AIRAR`, ARPCONTACT/HELPLINK/
+README `https://airar.co` (added `preprocess.py --support-url`; the defaults point at
+`github.com/rustdesk/rustdesk`), ARPPRODUCTICON from the branded `res/icon.ico`,
+deterministic UpgradeCode `{F4F5AD03-D08C-5BB9-B681-9D8C2C2CC986}` (uuid5 of "AIRAR-Remote.exe").
+`msiexec /i AIRAR-Remote-Admin-x64.msi /qn`. **Not** test-installed on a clean box — only
+the MSI database was inspected.
+
+Notes: `preprocess.py` regenerates all component GUIDs each run (custom-client path) and
+the auto revision-version makes ProductVersion `X.Y.Z.<ts/60>` (ICE61 max==current warning
+when re-building the same version — harmless; pass `-Version` for real releases).
+
 ## Windows branding (§35/36) — in progress
 
 Most of §11–14 (login/account/cloud/updater/official-link UI) is **already off** in a

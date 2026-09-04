@@ -103,11 +103,28 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build_airar_windows_admin.ps1
 
 | 명령 | 결과 |
 | --- | --- |
-| `build_airar_windows_admin.ps1` | managed 설치 파일 (`AIRAR-Remote-Admin-Setup-x64.exe`) |
+| `build_airar_windows_admin.ps1` | managed 포터블 설치 파일 (`AIRAR-Remote-Admin-Setup-x64.exe`) |
 | `build_airar_windows_admin.ps1 -SkipPortablePack` | 설치 파일 없이 실행 폴더만 (빠름) |
 | `build_airar_windows_admin.ps1 -Unmanaged` | 업스트림 "RustDesk" 정체성으로 빌드 (툴체인 검증용). **이 빌드는 `--install` 하지 마세요** |
 | `-PublicKeyFile <경로>` | 공개 키 파일 위치 override (기본: `config\airar_ed25519_public_key`) |
 | `-AIRAR_VS_PATH <경로>` (환경변수) | vcvars용 VS 설치 경로 강제 지정 |
+
+### MSI 인스톨러 (fleet 배포용)
+
+포터블 exe 대신 **표준 MSI**를 원하면 (`msiexec /qn`, GPO/Intune 배포, Add/Remove Programs):
+
+```powershell
+# 앱을 먼저 빌드 (-SkipPortablePack 로 폴더만 만들어도 됨)
+powershell -ExecutionPolicy Bypass -File .\scripts\build_airar_windows_msi.ps1
+```
+
+RustDesk의 `res\msi` (WiX v4) 프로젝트를 래핑합니다. `preprocess.py` 가 WiX/CustomActions
+소스를 AIRAR 이름으로 **제자리 수정**하므로 (git 추적 파일), 스크립트가 빌드 전후로 스냅샷·복원합니다.
+
+- 추가 툴: **.NET SDK, NuGet CLI, MSBuild + VS 2022 C++ v143** (WiX v4.0.5는 `nuget restore`로 자동)
+- 산출물: `<repo>\AIRAR-Remote-Admin-x64.msi` (ProductName `AIRAR-Remote`, Manufacturer `AIRAR`)
+- 옵션: `-Version 1.4.9` (기본: exe에서 읽음), `-SupportUrl https://airar.co`, `-KeepPreprocessed` (디버그)
+- **주의**: 실행 전 `res\msi` 에 커밋 안 된 변경이 없어야 합니다 (스크립트가 확인 후 중단).
 
 > 🔒 개인 키(`id_ed25519`)는 **절대** 빌드에 넘기지 마세요. `AIRAR_PRIVATE_KEY` 환경변수가 있으면 빌드가 중단됩니다.
 
@@ -137,12 +154,25 @@ $s = [Text.Encoding]::Unicode.GetBytes("Purslane")
 
 ## 4. 배포 · 설치
 
+### 방법 A — 포터블 셋업 exe
+
 `AIRAR-Remote-Admin-Setup-x64.exe`는 전통적 설치 마법사가 아니라 **자가 압축 포터블 런처**입니다.
 
 | 실행 방법 | 동작 |
 | --- | --- |
 | **더블클릭** | `%LOCALAPPDATA%\rustdesk\` 에 압축 해제 → GUI 설치 화면 표시 → "수락하고 설치" 클릭 (UAC 승인) → `C:\Program Files\AIRAR-Remote\` 설치 + `AIRAR-Remote` 서비스 등록 |
-| **`AIRAR-Remote-Admin-Setup-x64.exe --silent-install`** | GUI 없이 설치. 헤드리스/RDP/GPU 없는 PC에서 필수 (아래 참고) |
+| **`AIRAR-Remote-Admin-Setup-x64.exe --silent-install`** | GUI 없이 설치. 헤드리스/RDP/GPU 없는 PC에서 필수 (5-1 참고). 대시 **두 개** |
+
+### 방법 B — MSI (권장, 여러 대 배포)
+
+```powershell
+msiexec /i "AIRAR-Remote-Admin-x64.msi" /qn          # 무인 설치
+msiexec /x "AIRAR-Remote-Admin-x64.msi" /qn          # 제거
+msiexec /i "AIRAR-Remote-Admin-x64.msi" /l*v inst.log  # 로그
+```
+
+Add/Remove Programs에 "AIRAR-Remote" (게시자 "AIRAR") 로 등록. GPO/Intune 소프트웨어 배포 가능.
+셋업 exe 파일 잠김 문제 없음.
 
 ### 설치 확인
 

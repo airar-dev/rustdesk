@@ -91,8 +91,8 @@ if [[ -x /opt/homebrew/opt/llvm/bin/llvm-config ]]; then
 fi
 
 export AIRAR_ROLE=admin
-export AIRAR_ID_SERVER=airar.synology.me
-export AIRAR_RELAY_SERVER=airar.synology.me
+export AIRAR_ID_SERVER="${AIRAR_HOST:-remote.airar.co}"
+export AIRAR_RELAY_SERVER="$AIRAR_ID_SERVER"
 export AIRAR_PUBLIC_KEY="$public_key"
 export MACOSX_DEPLOYMENT_TARGET=12.3
 

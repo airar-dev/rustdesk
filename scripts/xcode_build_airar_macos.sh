@@ -73,8 +73,8 @@ export PATH="${build_deps}/flutter/bin:${nasm_dir}:${HOME}/.cargo/bin:/usr/bin:/
 export VCPKG_ROOT="${vcpkg_root}"
 export VCPKG_INSTALLED_ROOT="${vcpkg_installed_root}"
 export AIRAR_ROLE=admin
-export AIRAR_ID_SERVER=airar.synology.me
-export AIRAR_RELAY_SERVER=airar.synology.me
+export AIRAR_ID_SERVER="${AIRAR_HOST:-remote.airar.co}"
+export AIRAR_RELAY_SERVER="$AIRAR_ID_SERVER"
 export AIRAR_PUBLIC_KEY="${public_key}"
 export MACOSX_DEPLOYMENT_TARGET=12.3
 

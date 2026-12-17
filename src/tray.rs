@@ -298,6 +298,17 @@ async fn start_query_session_count(sender: std::sync::mpsc::Sender<Data>) {
 }
 
 fn load_icon_from_asset() -> Option<image::DynamicImage> {
+    #[cfg(target_os = "macos")]
+    if hbb_common::config::is_airar_managed() {
+        // macOS template icons use only alpha. Isolate the mark left of the AIRAR wordmark.
+        return match image::load_from_memory(include_bytes!("../flutter/assets/logo.png")) {
+            Ok(logo) => Some(logo.crop_imm(0, 190, 150, 132)),
+            Err(err) => {
+                log::error!("Failed to decode AIRAR menu bar logo: {}", err);
+                None
+            }
+        };
+    }
     let Some(path) = std::env::current_exe().map_or(None, |x| x.parent().map(|x| x.to_path_buf()))
     else {
         return None;

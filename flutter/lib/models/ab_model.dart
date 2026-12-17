@@ -1243,7 +1243,8 @@ class LegacyAb extends BaseAb {
         tags.add(e);
       }
       if (tagColors[e] == null) {
-        tagColors[e] = str2color2(e, existing: tagColors.values.toList()).value;
+        tagColors[e] =
+            str2color2(e, existing: tagColors.values.toList()).value;
       }
     }
     return await pushAb();
@@ -1311,7 +1312,8 @@ class LegacyAb extends BaseAb {
         peers.map((e) => e.toCustomJson(includingHash: true)).toList();
     for (var e in tags) {
       if (tagColors[e] == null) {
-        tagColors[e] = str2color2(e, existing: tagColors.values.toList()).value;
+        tagColors[e] =
+            str2color2(e, existing: tagColors.values.toList()).value;
       }
     }
     final tagColorJsonData = jsonEncode(tagColors);
@@ -1352,7 +1354,8 @@ class LegacyAb extends BaseAb {
     final tagsWithoutColor =
         tags.toList().where((e) => !tagColors.containsKey(e)).toList();
     for (var t in tagsWithoutColor) {
-      tagColors[t] = str2color2(t, existing: tagColors.values.toList()).value;
+      tagColors[t] =
+          str2color2(t, existing: tagColors.values.toList()).value;
     }
   }
 }

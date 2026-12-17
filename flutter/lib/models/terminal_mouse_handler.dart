@@ -242,7 +242,9 @@ class _TerminalMouseInteractionState extends State<TerminalMouseInteraction> {
   void _handlePointerEnd(PointerEvent event) {
     _updatePointerPosition(event);
     if (!_mouseDrag.handleEnd(event, widget.terminal, _terminalView) &&
-        event.pointer != _selectionPointerId) return;
+        event.pointer != _selectionPointerId) {
+      return;
+    }
     if (_selectionHasScrolled) _scrollSelection(scroll: false);
     _clearSelectionDrag();
   }

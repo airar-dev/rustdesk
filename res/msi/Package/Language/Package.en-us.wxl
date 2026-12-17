@@ -49,4 +49,7 @@ This file contains the declaration of all the localizable strings.
 	<String Id="MyInstallDirDlgStartMenuShortcuts" Value="Create start menu shortcuts" />
 	<String Id="MyInstallDirDlgPrinter" Value="Install RustDesk Printer" />
 
+	<String Id="MyShortcutsDlgTitle" Value="{\WixUI_Font_Title}Shortcuts" />
+	<String Id="MyShortcutsDlgDescription" Value="Select the shortcuts to keep. Unselected ones are removed when the installation is repaired." />
+
 </WixLocalization>

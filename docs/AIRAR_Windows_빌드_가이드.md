@@ -86,7 +86,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build_airar_windows_admin.ps1
 
 1. VS 2022 개발 환경(`vcvars64.bat`) import → `VCPKG_ROOT` 등 재지정
 2. 툴체인 버전 검증 (틀리면 중단)
-3. `AIRAR_ROLE=admin`, `AIRAR_ID_SERVER=airar.synology.me`, `AIRAR_RELAY_SERVER=airar.synology.me`,
+3. `AIRAR_ROLE=admin`, `AIRAR_ID_SERVER=remote.airar.co`, `AIRAR_RELAY_SERVER=remote.airar.co`,
    `AIRAR_PUBLIC_KEY=<config\airar_ed25519_public_key 내용>` 을 컴파일타임 환경변수로 설정
 4. Flutter SDK 준비 (precache, 커스텀 엔진 스왑, dropdown_menu 패치) — 멱등, 재실행 안전
 5. `flutter pub get`
@@ -138,7 +138,7 @@ RustDesk의 `res\msi` (WiX v4) 프로젝트를 래핑합니다. `preprocess.py` 
 | `AIRAR-Remote.exe` + `librustdesk.dll` + 플러그인 DLL + `data\` | `<repo>\flutter\build\windows\x64\runner\Release\` | 포터블 앱 폴더 |
 
 설치 파일 exe 메타데이터: ProductName "AIRAR Remote Admin", CompanyName "AIRAR",
-아이콘은 AIRAR 로고. `librustdesk.dll` 에는 `airar.synology.me` 만 내장되고 업스트림
+아이콘은 AIRAR 로고. `librustdesk.dll` 에는 `remote.airar.co` 만 내장되고 업스트림
 RustDesk 서버/키는 들어가지 않습니다.
 
 ### 검증 (선택)
@@ -173,6 +173,23 @@ msiexec /i "AIRAR-Remote-Admin-x64.msi" /l*v inst.log  # 로그
 
 Add/Remove Programs에 "AIRAR-Remote" (게시자 "AIRAR") 로 등록. GPO/Intune 소프트웨어 배포 가능.
 셋업 exe 파일 잠김 문제 없음.
+
+#### 바로가기 (바탕화면 · 시작 메뉴)
+
+기본값은 **바탕화면 아이콘 + 시작 메뉴 바로가기 모두 생성** (`/qn` 무인 설치 포함). 마법사에서는
+"Destination Folder" 페이지의 체크박스로 고르고, 이미 설치된 PC에서 MSI를 다시 실행하면
+**Repair** 뒤에 같은 체크박스 페이지가 나와서 바로가기를 추가/제거할 수 있습니다.
+
+```powershell
+# 무인 설치에서 끄기 (0 이외의 값은 켜짐)
+msiexec /i "AIRAR-Remote-Admin-x64.msi" /qn CREATEDESKTOPSHORTCUTS=0 CREATESTARTMENUSHORTCUTS=0
+# 이미 설치된 PC: UI 없이 바로가기 다시 만들기 (Repair 와 동일)
+msiexec /i "AIRAR-Remote-Admin-x64.msi" /qn REINSTALL=ALL REINSTALLMODE=ecmus UI_DESKTOPSHORTCUTS=1 UI_STARTMENUSHORTCUTS=1
+```
+
+선택은 `HKCR\.airar-remote` 의 `DESKTOPSHORTCUTS` / `STARTMENUSHORTCUTS` 에 저장되어 **업그레이드·Repair 때만**
+이어집니다. 제품이 없는 PC의 새 설치는 이 값을 무시하고 기본값(생성)을 씁니다 — 이전에는 제거 실패 등으로
+남은 `0` 이 모든 재설치에서 바로가기를 조용히 막았습니다.
 
 ### 설치 확인
 
@@ -256,6 +273,7 @@ Windows **Session 0 격리** 때문에, 로그인(비밀번호) 화면에서 접
 | `Building Windows application` 후 `generate.py` 가 `ModuleNotFoundError: brotli` | `python3` 셰임이 다른 인터프리터. setup 스크립트가 실행 인터프리터에 `brotli` 설치. `python .\build.py` 로 호출하는지 확인 |
 | `flutter build windows` 가 VS 를 못 찾음 / CMake 생성 실패 | VS 2022 C++ 워크로드 설치. VS 2026만 있으면 `$env:AIRAR_VS_PATH` 로 2022 경로 지정 후 재실행 |
 | 설치 후 서비스는 뜨는데 원격 입력이 안 됨 | 5-2 참고 (로그인 화면 세션 핸드오프). 재접속 또는 자동 로그인 |
+| MSI 설치했는데 바탕화면/시작 메뉴 바로가기가 없음 | MSI를 다시 실행 → Repair → 바로가기 체크 페이지에서 켜기. 무인: `REINSTALL=ALL REINSTALLMODE=ecmus UI_DESKTOPSHORTCUTS=1 UI_STARTMENUSHORTCUTS=1`. (`HKCR\.airar-remote` 에 남은 `0` 이 원인, 4장 방법 B 참고) |
 | managed 빌드인데 exe 속성이 "RustDesk" | `Runner.rc` 브랜딩은 CMake **configure** 시점에 `$env:AIRAR_ROLE` 로 결정. stale CMake 캐시면 `flutter\build` 삭제 후 재빌드 |
 
 빌드 환경 관련 상세 노트: [`../claudedocs/airar-windows-build-status.md`](../claudedocs/airar-windows-build-status.md)

@@ -137,10 +137,10 @@ if ($Unmanaged) {
     if ($decoded.Length -ne 32) { Fail 'public key must decode to exactly 32 bytes' }
 
     $env:AIRAR_ROLE          = 'admin'
-    $env:AIRAR_ID_SERVER     = 'airar.synology.me'
-    $env:AIRAR_RELAY_SERVER  = 'airar.synology.me'
+    $env:AIRAR_ID_SERVER     = if ($env:AIRAR_HOST) { $env:AIRAR_HOST } else { 'remote.airar.co' }
+    $env:AIRAR_RELAY_SERVER  = $env:AIRAR_ID_SERVER
     $env:AIRAR_PUBLIC_KEY    = $publicKey
-    Info "MANAGED build: role=admin id/relay=airar.synology.me key=$($publicKey.Substring(0,8))..."
+    Info "MANAGED build: role=admin id/relay=$env:AIRAR_ID_SERVER key=$($publicKey.Substring(0,8))..."
 }
 
 Set-Location $RepoRoot
